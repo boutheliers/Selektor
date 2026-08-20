@@ -1,0 +1,38 @@
+# === Datos personales / colección real ===
+database/tracks.db
+*.db
+downloads/
+downloads_test/
+downloads_test2/
+downloads*/
+*.mp3
+*.wav
+*.flac
+*.m4a
+output/
+logs/
+imports/
+chatgpt_export_trackcollectorapp.txt
+
+# === Configuración con tokens o datos sensibles ===
+config.local.py
+user_config.json
+.env
+
+# === Python ===
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# === Carpetas antiguas / de desarrollo ===
+legacy/
+tests/__pycache__/
+
+# === PyInstaller ===
+build/
+dist/
+*.spec
+
+# === Editor ===
+.vscode/

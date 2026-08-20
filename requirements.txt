@@ -1,0 +1,6 @@
+yt-dlp
+pandas
+openpyxl
+requests
+rapidfuzz
+musicbrainzngs
