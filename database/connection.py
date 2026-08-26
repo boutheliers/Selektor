@@ -1,15 +1,10 @@
 import sqlite3
-import os
-
-
-DB_PATH = "database/tracks.db"
+from core.paths import get_database_path
 
 
 def get_connection():
     """
     Devuelve una conexión a la base de datos SQLite.
     """
-
-    os.makedirs("database", exist_ok=True)
-
-    return sqlite3.connect(DB_PATH)
+    db_path = get_database_path()
+    return sqlite3.connect(db_path)

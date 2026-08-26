@@ -33,10 +33,20 @@ def save_user_config(data: dict) -> None:
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 
-def get_discogs_token() -> str:
+def _ask_console() -> str:
+    print("\nPara buscar sellos y catálogos en Discogs necesitas un token personal.")
+    print("Puedes crear uno gratis en: https://www.discogs.com/settings/developers\n")
+    return input("Pega aquí tu token de Discogs (o pulsa Enter para omitir): ").strip()
+
+
+def get_discogs_token(asker=None) -> str:
     """
     Devuelve el token de Discogs del usuario. Si no existe todavía,
-    lo pide una vez por consola y lo guarda para futuras ejecuciones.
+    lo pide una vez y lo guarda para futuras ejecuciones.
+
+    Por defecto lo pide por consola. Si se le pasa una función
+    "asker" (por ejemplo, una que abra una ventana emergente en la
+    GUI), la usa en su lugar.
     """
     config = load_user_config()
     token = config.get("discogs_token", "").strip()
@@ -44,10 +54,10 @@ def get_discogs_token() -> str:
     if token:
         return token
 
-    print("\nPara buscar sellos y catálogos en Discogs necesitas un token personal.")
-    print("Puedes crear uno gratis en: https://www.discogs.com/settings/developers\n")
+    if asker is None:
+        asker = _ask_console
 
-    token = input("Pega aquí tu token de Discogs (o pulsa Enter para omitir): ").strip()
+    token = (asker() or "").strip()
 
     if token:
         config["discogs_token"] = token

@@ -1,6 +1,7 @@
-﻿import os
-import base64
+import os
 import requests
+
+from core.spotify_auth import CLIENT_ID as DEFAULT_SPOTIFY_CLIENT_ID
 
 
 class SpotifyService:
@@ -14,6 +15,10 @@ class SpotifyService:
     la lista de canciones. Por eso hace falta login real de usuario
     (refresh_token), no basta con Client Credentials.
 
+    Usa el flujo PKCE de Spotify: no necesita CLIENT_SECRET en ningun
+    momento, por lo que es seguro que el CLIENT_ID vaya incluido en
+    el .exe distribuido (no es informacion secreta).
+
     Spotify cifra su audio: esto NUNCA descarga audio, solo lee
     artista/titulo/album. El audio real se busca y descarga despues
     desde YouTube con los servicios ya existentes.
@@ -22,29 +27,26 @@ class SpotifyService:
     TOKEN_URL = "https://accounts.spotify.com/api/token"
     API_BASE = "https://api.spotify.com/v1"
 
-    def __init__(self, client_id=None, client_secret=None, refresh_token=None):
-        self.client_id = client_id or os.getenv("SPOTIFY_CLIENT_ID")
-        self.client_secret = client_secret or os.getenv("SPOTIFY_CLIENT_SECRET")
+    def __init__(self, client_id=None, refresh_token=None):
+        self.client_id = (
+            client_id or os.getenv("SPOTIFY_CLIENT_ID") or DEFAULT_SPOTIFY_CLIENT_ID
+        )
         self.refresh_token = refresh_token or os.getenv("SPOTIFY_REFRESH_TOKEN")
 
-        if not self.client_id or not self.client_secret:
-            raise Exception("Faltan SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET (revisa .env)")
+        if not self.client_id:
+            raise Exception("Falta SPOTIFY_CLIENT_ID")
+        if not self.refresh_token:
+            raise Exception("Hace falta iniciar sesion en Spotify (no hay refresh_token)")
 
         self._token = None
 
     def _autenticar(self):
-        credenciales = f"{self.client_id}:{self.client_secret}"
-        b64 = base64.b64encode(credenciales.encode()).decode()
-
-        headers = {
-            "Authorization": f"Basic {b64}",
-            "Content-Type": "application/x-www-form-urlencoded",
+        data = {
+            "grant_type": "refresh_token",
+            "refresh_token": self.refresh_token,
+            "client_id": self.client_id,
         }
-
-        if self.refresh_token:
-            data = {"grant_type": "refresh_token", "refresh_token": self.refresh_token}
-        else:
-            data = {"grant_type": "client_credentials"}
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
 
         r = requests.post(self.TOKEN_URL, data=data, headers=headers)
         r.raise_for_status()

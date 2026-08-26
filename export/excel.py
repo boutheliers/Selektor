@@ -1,4 +1,5 @@
-﻿import os
+﻿from core.paths import get_output_dir
+import os
 import pandas as pd
 
 
@@ -69,7 +70,7 @@ def save_playlist(tracks):
     playlist importada en esta ejecucion) en output/playlist.xlsx.
     """
 
-    return _guardar(tracks, "output/playlist.xlsx")
+    return _guardar(tracks, str(get_output_dir() / "playlist.xlsx"))
 
 
 def save_library(tracks):
@@ -78,4 +79,4 @@ def save_library(tracks):
     datos) en output/biblioteca.xlsx.
     """
 
-    return _guardar(tracks, "output/biblioteca.xlsx")
+    return _guardar(tracks, str(get_output_dir() / "biblioteca.xlsx"))

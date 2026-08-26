@@ -7,8 +7,12 @@ from services.musicbrainz import MusicBrainzService, ConexionFallida
 from services.downloader import DownloaderService
 from importar_spotify import importar_playlist_spotify
 from importar_lista_manual import importar_lista_manual
+from core.paths import get_database_path
+from core.user_config import get_discogs_token
+from gui.token_dialog import ask_discogs_token_gui
+from export.excel import save_library
 
-DB_PATH = "database/tracks.db"
+DB_PATH = str(get_database_path())
 
 
 def importar_playlist_youtube(url):
@@ -24,8 +28,8 @@ def importar_playlist_youtube(url):
     print(f"\n{nuevos} canciones nuevas guardadas en la base de datos.")
 
 
-def importar_spotify(url):
-    importar_playlist_spotify(url)
+def importar_spotify(url, refresh_token):
+    importar_playlist_spotify(url, refresh_token=refresh_token)
 
 
 def importar_manual(texto):
@@ -47,9 +51,9 @@ def _tracks_sin_label():
     return filas
 
 
-def enriquecer_discogs():
+def enriquecer_discogs(token):
     repo = TrackRepository()
-    servicio = DiscogsService()
+    servicio = DiscogsService(token=token)
 
     tracks = _tracks_sin_label()
     print(f"Tracks a enriquecer con Discogs: {len(tracks)}")
@@ -166,3 +170,10 @@ def descargar_pendientes():
 
     print()
     print(f"Descargados: {descargados}/{len(tracks)}")
+
+
+def exportar_biblioteca():
+    repo = TrackRepository()
+    biblioteca = repo.get_all()
+    archivo = save_library(biblioteca)
+    print(f"Excel generado: {archivo}")

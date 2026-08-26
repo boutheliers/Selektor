@@ -12,6 +12,10 @@ from gui.worker import Worker
 from gui.wishlist_tab import WishlistTab
 from gui import acciones
 from config import APP_NAME
+from core.user_config import get_discogs_token
+from gui.token_dialog import ask_discogs_token_gui
+from core.spotify_auth import hacer_login_spotify, get_spotify_refresh_token
+from PySide6.QtWidgets import QMessageBox
 
 COLUMNAS = [
     ("Artista", "artist"),
@@ -88,12 +92,17 @@ class MainWindow(QMainWindow):
         self.boton_descargar.clicked.connect(self.accion_descargar)
         barra_acciones.addWidget(self.boton_descargar)
 
+        self.boton_exportar_excel = QPushButton("Exportar a Excel")
+        self.boton_exportar_excel.clicked.connect(self.accion_exportar_excel)
+        barra_acciones.addWidget(self.boton_exportar_excel)
+
         layout.addLayout(barra_acciones)
 
         self.botones_accion = [
             self.boton_importar_youtube, self.boton_importar_spotify,
             self.boton_importar_manual, self.boton_discogs,
             self.boton_musicbrainz, self.boton_descargar,
+            self.boton_exportar_excel,
         ]
 
         # --- Tabla + log, en un splitter vertical (el log ocupa poco
@@ -196,8 +205,27 @@ class MainWindow(QMainWindow):
 
     def accion_importar_spotify(self):
         url, ok = QInputDialog.getText(self, "Importar Spotify", "URL o ID de la playlist:")
-        if ok and url.strip():
-            self._lanzar_worker(acciones.importar_spotify, url.strip())
+        if not (ok and url.strip()):
+            return
+
+        refresh_token = get_spotify_refresh_token()
+        if not refresh_token:
+            QMessageBox.information(
+                self,
+                "Conectar con Spotify",
+                "Se va a abrir tu navegador para iniciar sesion en Spotify "
+                "y autorizar a Selektor a leer tus playlists.\n\n"
+                "Solo hace falta la primera vez.",
+            )
+            try:
+                refresh_token = hacer_login_spotify()
+            except Exception as e:
+                QMessageBox.critical(self, "Error de login", str(e))
+                return
+            if not refresh_token:
+                return
+
+        self._lanzar_worker(acciones.importar_spotify, url.strip(), refresh_token)
 
     def accion_importar_manual(self):
         texto, ok = QInputDialog.getMultiLineText(
@@ -208,7 +236,10 @@ class MainWindow(QMainWindow):
             self._lanzar_worker(acciones.importar_manual, texto)
 
     def accion_enriquecer_discogs(self):
-        self._lanzar_worker(acciones.enriquecer_discogs)
+        token = get_discogs_token(asker=ask_discogs_token_gui)
+        if not token:
+            return
+        self._lanzar_worker(acciones.enriquecer_discogs, token)
 
     def accion_enriquecer_musicbrainz(self):
         self._lanzar_worker(acciones.enriquecer_musicbrainz)
@@ -220,6 +251,9 @@ class MainWindow(QMainWindow):
         )
         if respuesta == QMessageBox.Yes:
             self._lanzar_worker(acciones.descargar_pendientes)
+
+    def accion_exportar_excel(self):
+        self._lanzar_worker(acciones.exportar_biblioteca)
 
     def cargar_datos(self):
         """

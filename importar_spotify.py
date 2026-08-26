@@ -6,8 +6,8 @@ from database.repository import TrackRepository
 load_dotenv()
 
 
-def importar_playlist_spotify(url_o_id):
-    spotify = SpotifyService()
+def importar_playlist_spotify(url_o_id, refresh_token=None):
+    spotify = SpotifyService(refresh_token=refresh_token)
     youtube = YouTubeService()
     repo = TrackRepository()
     repo.initialize()
