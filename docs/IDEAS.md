@@ -17,6 +17,7 @@
 - Discogs.
 - Spotify.
 - SoundCloud.
+- Importar desde pen drive / disco local: leer los archivos de audio de una unidad USB, guardarlos en la biblioteca (extrayendo artista/título de los metadatos ID3 o del nombre de archivo cuando falten) y clasificarlos igual que un track importado de una fuente online.
 
 ---
 

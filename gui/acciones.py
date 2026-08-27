@@ -51,18 +51,22 @@ def _tracks_sin_label():
     return filas
 
 
-def enriquecer_discogs(token):
+def enriquecer_discogs(token, on_progreso=None):
     repo = TrackRepository()
     servicio = DiscogsService(token=token)
 
     tracks = _tracks_sin_label()
-    print(f"Tracks a enriquecer con Discogs: {len(tracks)}")
+    total = len(tracks)
+    print(f"Tracks a enriquecer con Discogs: {total}")
     print()
 
     encontrados = 0
 
-    for track_id, artist, track, album, version in tracks:
-        print(f"[{track_id}] {artist} - {track} ...", end=" ")
+    for indice, (track_id, artist, track, album, version) in enumerate(tracks, start=1):
+        etiqueta = f"{artist} - {track}"
+        print(f"[{track_id}] {etiqueta} ...", end=" ")
+        if on_progreso:
+            on_progreso(indice, total, f"Discogs: {etiqueta}")
 
         resultado = servicio.buscar_track(artist, track, album)
 
@@ -88,26 +92,34 @@ def enriquecer_discogs(token):
             print("match pero nada vacio que rellenar")
 
     print()
-    print(f"Enriquecidos con Discogs: {encontrados}/{len(tracks)}")
+    print(f"Enriquecidos con Discogs: {encontrados}/{total}")
+
+    return {"tipo": "Enriquecimiento con Discogs", "encontrados": encontrados, "revisados": total}
 
 
-def enriquecer_musicbrainz():
+def enriquecer_musicbrainz(on_progreso=None):
     repo = TrackRepository()
     servicio = MusicBrainzService()
 
     tracks = _tracks_sin_label()
-    print(f"Tracks a enriquecer con MusicBrainz: {len(tracks)}")
+    total = len(tracks)
+    print(f"Tracks a enriquecer con MusicBrainz: {total}")
     print()
 
     encontrados = 0
+    sin_conexion = 0
 
-    for track_id, artist, track, album, version in tracks:
-        print(f"[{track_id}] {artist} - {track} ...", end=" ")
+    for indice, (track_id, artist, track, album, version) in enumerate(tracks, start=1):
+        etiqueta = f"{artist} - {track}"
+        print(f"[{track_id}] {etiqueta} ...", end=" ")
+        if on_progreso:
+            on_progreso(indice, total, f"MusicBrainz: {etiqueta}")
 
         try:
             resultado = servicio.buscar_track(artist, track, version)
         except ConexionFallida as e:
             print(f"SIN CONEXION ({e})")
+            sin_conexion += 1
             continue
 
         if resultado is None:
@@ -130,13 +142,17 @@ def enriquecer_musicbrainz():
             print("match pero nada vacio que rellenar")
 
     print()
-    print(f"Enriquecidos con MusicBrainz: {encontrados}/{len(tracks)}")
+    print(f"Enriquecidos con MusicBrainz: {encontrados}/{total}")
+
+    return {
+        "tipo": "Enriquecimiento con MusicBrainz",
+        "encontrados": encontrados,
+        "revisados": total,
+        "sin_conexion": sin_conexion,
+    }
 
 
-def descargar_pendientes():
-    repo = TrackRepository()
-    servicio = DownloaderService(carpeta="downloads")
-
+def _tracks_pendientes_de_descargar():
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
     cur.execute("""
@@ -146,17 +162,28 @@ def descargar_pendientes():
           AND (downloaded IS NULL OR downloaded = 0)
         ORDER BY id
     """)
-    tracks = cur.fetchall()
+    filas = cur.fetchall()
     conn.close()
+    return filas
 
-    print(f"Tracks pendientes de descargar: {len(tracks)}")
+
+def descargar_pendientes(on_progreso=None):
+    repo = TrackRepository()
+    servicio = DownloaderService(carpeta="downloads")
+
+    tracks = _tracks_pendientes_de_descargar()
+    total = len(tracks)
+
+    print(f"Tracks pendientes de descargar: {total}")
     print()
 
     descargados = 0
 
-    for track_id, artist, title, url in tracks:
+    for indice, (track_id, artist, title, url) in enumerate(tracks, start=1):
         etiqueta = f"{artist} - {title}" if artist else title
         print(f"[{track_id}] {etiqueta} ...", end=" ")
+        if on_progreso:
+            on_progreso(indice, total, f"Descargando: {etiqueta}")
 
         resultado = servicio.procesar_track(track_id, artist, title, url)
 
@@ -169,7 +196,52 @@ def descargar_pendientes():
         print(f"OK -> bpm={resultado['bpm']} key={resultado['key']!r}")
 
     print()
-    print(f"Descargados: {descargados}/{len(tracks)}")
+    print(f"Descargados: {descargados}/{total}")
+
+    return {"tipo": "Descarga de audio", "descargados": descargados, "pendientes": total}
+
+
+def actualizar_biblioteca(discogs_token, descargar=False, on_progreso=None):
+    """
+    Encadena en un solo paso lo que antes eran 2 o 3 botones sueltos:
+    enriquecer con Discogs, despues con MusicBrainz (sobre lo que siga
+    faltando), y opcionalmente descargar el audio pendiente. Cada fase
+    reporta su propio progreso (con el nombre de la fase delante, ya
+    puesto por cada funcion) y esta funcion devuelve un resumen
+    combinado de las 3, para mostrar un solo mensaje final en vez de
+    tener que leer el log linea a linea.
+    """
+
+    print("=" * 60)
+    print("ACTUALIZANDO BIBLIOTECA")
+    print("=" * 60)
+    print()
+
+    resumen_discogs = enriquecer_discogs(discogs_token, on_progreso=on_progreso)
+
+    print()
+    resumen_musicbrainz = enriquecer_musicbrainz(on_progreso=on_progreso)
+
+    resumen_descarga = None
+    if descargar:
+        print()
+        resumen_descarga = descargar_pendientes(on_progreso=on_progreso)
+
+    print()
+    print("=" * 60)
+    print("Biblioteca actualizada.")
+
+    resultado = {
+        "tipo": "Actualizar biblioteca",
+        "Discogs — encontrados": f"{resumen_discogs['encontrados']}/{resumen_discogs['revisados']}",
+        "MusicBrainz — encontrados": f"{resumen_musicbrainz['encontrados']}/{resumen_musicbrainz['revisados']}",
+    }
+    if resumen_musicbrainz["sin_conexion"]:
+        resultado["MusicBrainz — sin conexión"] = resumen_musicbrainz["sin_conexion"]
+    if resumen_descarga is not None:
+        resultado["Descargados"] = f"{resumen_descarga['descargados']}/{resumen_descarga['pendientes']}"
+
+    return resultado
 
 
 def exportar_biblioteca():
@@ -177,3 +249,4 @@ def exportar_biblioteca():
     biblioteca = repo.get_all()
     archivo = save_library(biblioteca)
     print(f"Excel generado: {archivo}")
+    return {"tipo": "Exportación a Excel", "Archivo": archivo}

@@ -15,6 +15,7 @@ class TrackRepository:
         "url", "source", "album", "release_date",
         "bpm", "key", "duration", "bitrate", "sample_rate",
         "audio_format", "downloaded", "file_path",
+        "notes", "rating", "favorite",
     ]
     _COLUMNS_SQL = ", ".join(_COLUMNS)
 
@@ -182,6 +183,7 @@ class TrackRepository:
         """
 
         return Track(
+            id=row[0],
             artist=row[1] or "",
             title=row[2] or "",
             version=row[3] or "",
@@ -204,6 +206,9 @@ class TrackRepository:
             audio_format=row[20] or "",
             downloaded=bool(row[21]),
             file_path=row[22] or "",
+            notes=row[23] or "",
+            rating=row[24],
+            favorite=bool(row[25]),
         )
 
     def _enriquecer_si_vacio(self, cursor, row, track: Track):
@@ -688,7 +693,105 @@ class TrackRepository:
         finally:
             conn.close()
 
-    
+    def remove_tag_from_track(self, track_id: int, tag_name: str) -> bool:
+        """
+        Quita la asociacion entre un tag y un track (si existia).
+        """
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        try:
+
+            cursor.execute("""
+                DELETE FROM track_tags
+                WHERE track_id = ?
+                  AND tag_id = (SELECT id FROM tags WHERE name = ?)
+            """, (track_id, tag_name))
+
+            conn.commit()
+
+            return True
+
+        except Exception:
+            conn.rollback()
+            return False
+
+        finally:
+            conn.close()
+
+    def get_or_create_tag(self, tag_name: str, category: str = "custom") -> int:
+        """
+        Devuelve el id del tag con ese nombre, creandolo en el
+        catalogo si todavia no existe (para tags que el usuario
+        escribe a mano desde la ficha de un track, fuera del
+        catalogo predefinido en core/tag_catalog.py).
+        """
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        try:
+
+            cursor.execute("SELECT id FROM tags WHERE name = ?", (tag_name,))
+            row = cursor.fetchone()
+
+            if row is not None:
+                return row[0]
+
+            cursor.execute("""
+                INSERT INTO tags (name, category, description, active)
+                VALUES (?, ?, '', 1)
+            """, (tag_name, category))
+
+            conn.commit()
+
+            return cursor.lastrowid
+
+        finally:
+            conn.close()
+
+    def set_tags_for_track(self, track_id: int, tag_names: list[str]) -> None:
+        """
+        Deja al track exactamente con los tags de 'tag_names' (ni mas
+        ni menos): anade los que faltan (creando el tag en el
+        catalogo si es nuevo) y quita los que ya no esten en la
+        lista. Pensado para la ficha de edicion de un track, donde
+        el usuario marca/desmarca tags libremente y se guarda todo
+        de una vez.
+        """
+
+        actuales = set(self.get_tags_for_track(track_id))
+        deseados = {t.strip() for t in tag_names if t.strip()}
+
+        for nombre in deseados - actuales:
+            self.get_or_create_tag(nombre)
+            self.add_tag_to_track(track_id, nombre)
+
+        for nombre in actuales - deseados:
+            self.remove_tag_from_track(track_id, nombre)
+
+    def guardar_ficha(self, track_id: int, *, rating: int | None, favorite: bool, notes: str) -> None:
+        """
+        Guarda los datos personales de un track (rating, favorito,
+        notas) tal cual vienen de la ficha de edicion: a diferencia
+        de 'enriquecer_campos', esto SOBREESCRIBE siempre, porque es
+        el usuario decidiendo el valor a mano (no un enriquecimiento
+        automatico que solo debe rellenar huecos).
+        """
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            UPDATE tracks
+            SET rating = ?, favorite = ?, notes = ?
+            WHERE id = ?
+        """, (rating, int(favorite), notes, track_id))
+
+        conn.commit()
+        conn.close()
+
     FORMATOS_WISHLIST = {"vinyl", "cd", "digital"}
 
     def anadir_a_wishlist(self, artist, title, formato, track_id=None, notes=""):

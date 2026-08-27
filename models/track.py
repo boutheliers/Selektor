@@ -6,6 +6,10 @@ from pathlib import Path
 @dataclass
 class Track:
 
+    # Identificador en la base de datos (None si el track todavía no
+    # se ha guardado / no viene de una consulta a la BD).
+    id: int | None = None
+
     # Identidad
     artist: str = ""
     title: str = ""

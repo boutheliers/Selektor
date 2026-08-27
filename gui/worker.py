@@ -35,7 +35,16 @@ class Worker(QThread):
     """
     Ejecuta 'funcion(*args, **kwargs)' en un hilo aparte, capturando
     todo lo que imprima y emitiendolo linea a linea via 'linea_log'.
-    Emite 'terminado(exito, mensaje)' al finalizar (con o sin error).
+    Emite 'terminado(exito, mensaje, resultado)' al finalizar (con o
+    sin error) -- 'resultado' es lo que haya devuelto 'funcion' (o
+    None si no devuelve nada o si hubo un error), pensado para
+    acciones que devuelven un resumen (dict) en vez de solo imprimir.
+
+    Si a 'funcion' se le anade la kwarg 'on_progreso' (ver
+    _lanzar_worker en la ventana principal), cada llamada a esa
+    funcion durante la ejecucion se traduce en la senal 'progreso',
+    para poder mostrar una barra de progreso real en vez de solo el
+    log de texto.
 
     Solo debe haber un Worker corriendo a la vez (la ventana principal
     se encarga de desactivar los botones mientras uno esta activo),
@@ -43,7 +52,8 @@ class Worker(QThread):
     """
 
     linea_log = Signal(str)
-    terminado = Signal(bool, str)
+    progreso = Signal(int, int, str)
+    terminado = Signal(bool, str, object)
 
     def __init__(self, funcion, *args, **kwargs):
         super().__init__()
@@ -56,12 +66,14 @@ class Worker(QThread):
             stdout_original = sys.stdout
             sys.stdout = _RedirectorStdout(self.linea_log)
 
+            resultado = None
+
             try:
-                self.funcion(*self.args, **self.kwargs)
+                resultado = self.funcion(*self.args, **self.kwargs)
                 exito, mensaje = True, "Completado."
             except Exception as e:
                 exito, mensaje = False, f"Error: {e}"
             finally:
                 sys.stdout = stdout_original
 
-        self.terminado.emit(exito, mensaje)
+        self.terminado.emit(exito, mensaje, resultado)

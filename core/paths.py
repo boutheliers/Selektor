@@ -68,3 +68,18 @@ def get_downloads_dir() -> Path:
 
 def get_config_path() -> Path:
     return get_data_dir() / "user_config.json"
+
+
+def get_icon_path() -> Path:
+    """
+    Ruta al icono de la app (assets/icono.ico), tanto en modo
+    desarrollo como empaquetado. En el .exe, PyInstaller extrae los
+    "datas" declarados en Selektor.spec a una carpeta temporal
+    (sys._MEIPASS) distinta de donde vive el .exe; en modo script,
+    "assets" está junto al resto del proyecto.
+    """
+    if is_frozen():
+        base_dir = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    else:
+        base_dir = Path(__file__).resolve().parent.parent
+    return base_dir / "assets" / "icono.ico"

@@ -4,3 +4,8 @@ openpyxl
 requests
 rapidfuzz
 musicbrainzngs
+PySide6
+python-dotenv
+mutagen
+librosa
+numpy
