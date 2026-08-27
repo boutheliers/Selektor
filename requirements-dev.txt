@@ -1,0 +1,4 @@
+# Dependencias solo para desarrollo/tests, no necesarias para ejecutar
+# la app ni para el .exe empaquetado.
+pytest
+pytest-mock

@@ -41,3 +41,4 @@
 - Sincronización Rekordbox.
 - Exportación CSV.
 - Exportación Excel.
+- Soporte multi-idioma: poder cambiar el idioma de la interfaz (español/inglés como mínimo) desde un selector en la propia app, traduciendo los textos de la GUI (ficha de track, pestaña Inicio, biblioteca, mensajes, etc.).
