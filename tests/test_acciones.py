@@ -222,6 +222,101 @@ def test_descargar_pendientes_procesa_solo_candidatos(acciones, repo, make_track
     assert on_progreso.call_count == 2
 
 
+def test_descargar_pendientes_explica_por_que_ha_fallado_cada_track(acciones, repo, make_track, capsys):
+    """
+    Un 'FALLO' pelado no permite arreglar nada. El motivo que expone
+    el downloader debe llegar al log y al resumen de fallidos.
+    """
+    t = make_track(downloaded=False)
+    repo.save(t)
+
+    mock_servicio = MagicMock()
+    mock_servicio.procesar_track.return_value = None
+    mock_servicio.ultimo_error = "Video unavailable"
+
+    with patch.object(acciones, "DownloaderService", return_value=mock_servicio):
+        acciones.descargar_pendientes()
+
+    salida = capsys.readouterr().out
+
+    assert "FALLO — Video unavailable" in salida
+    assert "No se pudieron descargar:" in salida
+    assert "Video unavailable" in salida.split("No se pudieron descargar:")[1]
+
+
+def _guardar_y_devolver_id(repo, track):
+    repo.save(track)
+    return repo.find_existing(track.artist, track.title, track.version).id
+
+
+def test_descargar_pendientes_con_ids_solo_procesa_los_marcados(acciones, repo, make_track):
+    """
+    La seleccion de checkboxes llega como 'ids' y restringe la
+    descarga a esos tracks, aunque haya mas pendientes en la BD.
+    """
+    marcado_a = make_track(downloaded=False)
+    marcado_b = make_track(downloaded=False)
+    sin_marcar = make_track(downloaded=False)
+
+    id_a = _guardar_y_devolver_id(repo, marcado_a)
+    id_b = _guardar_y_devolver_id(repo, marcado_b)
+    _guardar_y_devolver_id(repo, sin_marcar)
+
+    mock_servicio = MagicMock()
+    mock_servicio.procesar_track.return_value = None
+
+    with patch.object(acciones, "DownloaderService", return_value=mock_servicio):
+        resumen = acciones.descargar_pendientes(ids=[id_a, id_b])
+
+    assert mock_servicio.procesar_track.call_count == 2
+    artistas = {c.args[1] for c in mock_servicio.procesar_track.call_args_list}
+    assert artistas == {marcado_a.artist, marcado_b.artist}
+    assert sin_marcar.artist not in artistas
+
+    assert resumen["pendientes"] == 2
+    assert resumen["seleccionados"] == 2
+
+
+def test_descargar_pendientes_ignora_ids_de_tracks_que_ya_estan_descargados(acciones, repo, make_track):
+    """
+    Marcar algo ya descargado no lo vuelve a bajar: 'ids' se cruza con
+    los criterios de siempre (tiene url y downloaded = 0), no los
+    sustituye.
+    """
+    ya_descargado = make_track(downloaded=False)
+    id_descargado = _guardar_y_devolver_id(repo, ya_descargado)
+    repo.enriquecer_campos(id_descargado, {"downloaded": True})
+
+    mock_servicio = MagicMock()
+
+    with patch.object(acciones, "DownloaderService", return_value=mock_servicio):
+        resumen = acciones.descargar_pendientes(ids=[id_descargado])
+
+    mock_servicio.procesar_track.assert_not_called()
+    assert resumen["pendientes"] == 0
+
+
+def test_descargar_pendientes_con_ids_vacio_baja_todos_los_pendientes(acciones, repo, make_track):
+    """
+    Sin nada marcado (None o lista vacia) el comportamiento es el de
+    la V2: se descargan todos los pendientes, y el resumen no lleva
+    la clave 'seleccionados'.
+    """
+    t1 = make_track(downloaded=False)
+    t2 = make_track(downloaded=False)
+    for t in (t1, t2):
+        repo.save(t)
+
+    mock_servicio = MagicMock()
+    mock_servicio.procesar_track.return_value = None
+
+    with patch.object(acciones, "DownloaderService", return_value=mock_servicio):
+        resumen = acciones.descargar_pendientes(ids=[])
+
+    assert mock_servicio.procesar_track.call_count == 2
+    assert resumen == {"tipo": "Descarga de audio", "descargados": 0, "pendientes": 2}
+
+
 # --- actualizar_biblioteca ---------------------------------------------------
 
 def test_actualizar_biblioteca_sin_descargar_no_llama_a_descargar_pendientes(acciones, monkeypatch):
@@ -277,6 +372,50 @@ def test_actualizar_biblioteca_con_descargar_incluye_resumen_de_descarga(accione
     mock_descargar.assert_called_once()
     assert resultado["Descargados"] == "3/5"
     assert resultado["MusicBrainz — sin conexión"] == 2
+
+
+def test_actualizar_biblioteca_reenvia_ids_descarga_solo_a_la_fase_de_descarga(acciones, monkeypatch):
+    """
+    La seleccion de checkboxes afecta a la descarga y solo a ella: el
+    enriquecimiento sigue pasando por todo lo que le falten datos.
+    """
+    llamadas_enriquecer = []
+
+    def _discogs(*a, **k):
+        llamadas_enriquecer.append(("discogs", k))
+        return {"tipo": "Enriquecimiento con Discogs", "encontrados": 0, "revisados": 0}
+
+    def _musicbrainz(*a, **k):
+        llamadas_enriquecer.append(("musicbrainz", k))
+        return {
+            "tipo": "Enriquecimiento con MusicBrainz",
+            "encontrados": 0, "revisados": 0, "sin_conexion": 0,
+        }
+
+    monkeypatch.setattr(acciones, "enriquecer_discogs", _discogs)
+    monkeypatch.setattr(acciones, "enriquecer_musicbrainz", _musicbrainz)
+
+    mock_descargar = MagicMock(
+        return_value={
+            "tipo": "Descarga de audio",
+            "descargados": 2, "pendientes": 2, "seleccionados": 2,
+        }
+    )
+    monkeypatch.setattr(acciones, "descargar_pendientes", mock_descargar)
+
+    resultado = acciones.actualizar_biblioteca(
+        "fake-token", descargar=True, ids_descarga=[7, 9]
+    )
+
+    _, kwargs = mock_descargar.call_args
+    assert kwargs["ids"] == [7, 9]
+
+    # Ninguna de las dos fases de enriquecimiento recibe la seleccion.
+    for _, kwargs_enriquecer in llamadas_enriquecer:
+        assert "ids" not in kwargs_enriquecer
+        assert "ids_descarga" not in kwargs_enriquecer
+
+    assert resultado["Descarga — marcados"] == 2
 
 
 # --- exportar_biblioteca -----------------------------------------------------

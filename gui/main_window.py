@@ -24,6 +24,7 @@ from core.spotify_auth import hacer_login_spotify, get_spotify_refresh_token
 from PySide6.QtWidgets import QMessageBox
 
 COLUMNAS = [
+    ("⬇", "_check"),
     ("★", "_rating"),
     ("❤", "_favorite"),
     ("Artista", "artist"),
@@ -56,6 +57,18 @@ def _estado_track(track):
     return "Pendiente"
 
 
+def _es_descargable(track):
+    """
+    True si tiene sentido ofrecer el checkbox de descarga para este
+    track: tiene URL de origen y todavia no se ha descargado. Son los
+    mismos dos criterios que usa la consulta de pendientes en
+    gui/acciones.py, para que lo que se puede marcar en la tabla y lo
+    que la descarga acaba procesando no se contradigan nunca.
+    """
+
+    return bool(track.youtube_url) and not track.downloaded
+
+
 class MainWindow(QMainWindow):
 
     def __init__(self, repository: TrackRepository):
@@ -64,6 +77,18 @@ class MainWindow(QMainWindow):
         self.repository = repository
         self.todos_los_tracks = []
         self.tracks_mostrados = []
+
+        # Tracks marcados con el checkbox para descargar. Se guardan
+        # por id, no por numero de fila, para que la seleccion aguante
+        # ordenar la tabla, filtrar por tags o recargar la biblioteca.
+        # Es seleccion de sesion: no se persiste al cerrar la app.
+        self.ids_seleccionados = set()
+
+        # Bandera para ignorar la senal itemChanged mientras somos
+        # nosotros los que estamos rellenando la tabla (si no, cada
+        # repintado se interpretaria como si el usuario hubiera
+        # marcado y desmarcado casillas).
+        self._repintando = False
 
         self.setWindowTitle(APP_NAME)
         self.resize(1200, 700)
@@ -111,6 +136,25 @@ class MainWindow(QMainWindow):
         self.boton_limpiar_tags.clicked.connect(self._limpiar_chips_tags)
         barra_chips.addWidget(self.boton_limpiar_tags)
 
+        # Marcar/desmarcar en bloque. Van aqui, junto a los filtros,
+        # porque "marcar visibles" trabaja precisamente sobre lo que
+        # los filtros han dejado en pantalla.
+        self.boton_marcar_visibles = QPushButton("☑ Marcar visibles")
+        self.boton_marcar_visibles.setToolTip(
+            "Marca para descargar todos los tracks descargables que hay ahora en la tabla "
+            "(respeta la búsqueda y los filtros activos)."
+        )
+        self.boton_marcar_visibles.clicked.connect(self._marcar_visibles)
+        barra_chips.addWidget(self.boton_marcar_visibles)
+
+        self.boton_desmarcar_todo = QPushButton("☐ Desmarcar todo")
+        self.boton_desmarcar_todo.setToolTip(
+            "Quita todas las marcas, incluidas las de tracks que ahora mismo no se ven "
+            "por culpa de un filtro."
+        )
+        self.boton_desmarcar_todo.clicked.connect(self._desmarcar_todo)
+        barra_chips.addWidget(self.boton_desmarcar_todo)
+
         layout.addLayout(barra_chips)
 
         # --- Barra de acciones ---
@@ -152,6 +196,10 @@ class MainWindow(QMainWindow):
         barra_acciones.addWidget(self.boton_musicbrainz)
 
         self.boton_descargar = QPushButton("⬇️ Descargar pendientes")
+        self.boton_descargar.setToolTip(
+            "Descarga el audio. Si has marcado tracks con la casilla ⬇ de la tabla, "
+            "baja solo esos; si no has marcado ninguno, baja todos los pendientes."
+        )
         self.boton_descargar.clicked.connect(self.accion_descargar)
         barra_acciones.addWidget(self.boton_descargar)
 
@@ -199,6 +247,7 @@ class MainWindow(QMainWindow):
         self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self.tabla.setToolTip("Doble clic en un track para ver y editar su ficha (valoración, favorito, tags y notas)")
         self.tabla.cellDoubleClicked.connect(self.abrir_ficha_track)
+        self.tabla.itemChanged.connect(self._on_item_cambiado)
         splitter.addWidget(self.tabla)
 
         self.panel_log = QPlainTextEdit()
@@ -370,12 +419,22 @@ class MainWindow(QMainWindow):
         self._lanzar_worker(acciones.enriquecer_musicbrainz, con_progreso=True)
 
     def accion_descargar(self):
-        respuesta = QMessageBox.question(
-            self, "Descargar pendientes",
-            "Esto puede tardar bastante (descarga y analiza audio real, uno a uno). ¿Continuar?"
-        )
+        ids = self._ids_para_descargar()
+
+        if ids:
+            pregunta = (
+                f"Vas a descargar los {len(ids)} tracks que has marcado.\n\n"
+                "Puede tardar (descarga y analiza audio real, uno a uno). ¿Continuar?"
+            )
+        else:
+            pregunta = (
+                "No has marcado ningún track, así que se descargarán TODOS los pendientes.\n\n"
+                "Esto puede tardar bastante (descarga y analiza audio real, uno a uno). ¿Continuar?"
+            )
+
+        respuesta = QMessageBox.question(self, "Descargar pendientes", pregunta)
         if respuesta == QMessageBox.Yes:
-            self._lanzar_worker(acciones.descargar_pendientes, con_progreso=True)
+            self._lanzar_worker(acciones.descargar_pendientes, ids=ids, con_progreso=True)
 
     def accion_exportar_excel(self):
         self._lanzar_worker(acciones.exportar_biblioteca)
@@ -393,16 +452,29 @@ class MainWindow(QMainWindow):
         if not token:
             return
 
+        ids = self._ids_para_descargar()
+
+        if ids:
+            texto_descarga = (
+                f"¿Quieres también descargar el audio de los {len(ids)} tracks que has marcado? "
+                "(puede tardar, descarga y analiza uno a uno)"
+            )
+        else:
+            texto_descarga = (
+                "¿Quieres también descargar el audio de TODOS los tracks pendientes al terminar? "
+                "(puede tardar bastante, descarga y analiza uno a uno)"
+            )
+
         respuesta = QMessageBox.question(
             self, "Actualizar biblioteca",
             "Se va a enriquecer con Discogs y MusicBrainz todo lo que falte.\n\n"
-            "¿Quieres también descargar el audio de los tracks pendientes al terminar? "
-            "(puede tardar bastante, descarga y analiza uno a uno)",
+            + texto_descarga,
         )
         descargar = respuesta == QMessageBox.Yes
 
         self._lanzar_worker(
-            acciones.actualizar_biblioteca, token, descargar=descargar, con_progreso=True
+            acciones.actualizar_biblioteca, token,
+            descargar=descargar, ids_descarga=ids, con_progreso=True,
         )
 
     def cargar_datos(self):
@@ -413,6 +485,16 @@ class MainWindow(QMainWindow):
         """
 
         self.todos_los_tracks = self.repository.get_all_with_tags()
+
+        # Depuramos la seleccion: un track que ya se ha descargado (o
+        # que ha perdido la url) deja de tener sentido como marcado.
+        # Asi, despues de una descarga, las casillas se limpian solas
+        # en vez de quedarse marcando trabajo ya hecho.
+        descargables = {
+            t.id for t in self.todos_los_tracks
+            if t.id is not None and _es_descargable(t)
+        }
+        self.ids_seleccionados &= descargables
 
         generos = sorted({t.genre for t in self.todos_los_tracks if t.genre})
         self.filtro_genero.blockSignals(True)
@@ -504,11 +586,16 @@ class MainWindow(QMainWindow):
 
         self.tracks_mostrados = tracks
 
+        self._repintando = True
         self.tabla.setSortingEnabled(False)
         self.tabla.setRowCount(len(tracks))
 
         for fila, track in enumerate(tracks):
             for col, (_, atributo) in enumerate(COLUMNAS):
+
+                if atributo == "_check":
+                    self.tabla.setItem(fila, col, self._crear_item_check(track))
+                    continue
 
                 if atributo == "_tags":
                     valor = ", ".join(track.tags)
@@ -526,10 +613,131 @@ class MainWindow(QMainWindow):
                         valor = ""
 
                 item = QTableWidgetItem(str(valor))
+                # Cada celda lleva el id de su track. Es lo que permite
+                # saber a que track corresponde una fila aunque el
+                # usuario haya reordenado la tabla (ver _track_de_fila).
+                item.setData(Qt.UserRole, track.id)
                 self.tabla.setItem(fila, col, item)
 
         self.tabla.setSortingEnabled(True)
-        self.etiqueta_contador.setText(f"{len(tracks)} de {len(self.todos_los_tracks)} tracks")
+        self._repintando = False
+
+        self._actualizar_contador()
+
+    # ------------------------------------------------------------------
+    # Seleccion de tracks para descargar (columna de checkbox)
+    # ------------------------------------------------------------------
+
+    def _crear_item_check(self, track):
+        """
+        Celda de la columna ⬇ para un track. Lleva el id guardado en
+        el propio item (Qt.UserRole) en vez de fiarse del numero de
+        fila, que cambia en cuanto se ordena la tabla.
+
+        Los tracks que ya estan descargados (o no tienen url) salen sin
+        casilla: no hay nada que descargar en ellos, y ofrecer una
+        casilla que no hace nada solo confunde.
+        """
+
+        item = QTableWidgetItem()
+        item.setData(Qt.UserRole, track.id)
+
+        if track.id is not None and _es_descargable(track):
+            item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable)
+            marcado = track.id in self.ids_seleccionados
+            item.setCheckState(Qt.Checked if marcado else Qt.Unchecked)
+            item.setToolTip("Marca este track para descargar solo lo seleccionado")
+        else:
+            item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+            item.setToolTip("Ya descargado o sin URL de origen: no hay nada que descargar")
+
+        return item
+
+    def _on_item_cambiado(self, item):
+        """
+        El usuario ha marcado o desmarcado una casilla de la columna ⬇.
+        Se ignora mientras estamos repintando la tabla nosotros mismos.
+        """
+
+        if self._repintando or item.column() != 0:
+            return
+
+        track_id = item.data(Qt.UserRole)
+        if track_id is None:
+            return
+
+        if item.checkState() == Qt.Checked:
+            self.ids_seleccionados.add(track_id)
+        else:
+            self.ids_seleccionados.discard(track_id)
+
+        self._actualizar_contador()
+
+    def _marcar_visibles(self):
+        """
+        Marca los tracks descargables que hay ahora mismo en la tabla.
+        Trabaja sobre lo visible a proposito: si estas filtrando por
+        'peak-time', marcas esos y no los 800 de la biblioteca entera.
+        """
+
+        for track in self.tracks_mostrados:
+            if track.id is not None and _es_descargable(track):
+                self.ids_seleccionados.add(track.id)
+
+        self._pintar_tabla(self.tracks_mostrados)
+
+    def _desmarcar_todo(self):
+        """
+        Quita todas las marcas, tambien las de tracks ocultos por un
+        filtro: es la via de escape para volver a empezar de cero.
+        """
+
+        self.ids_seleccionados.clear()
+        self._pintar_tabla(self.tracks_mostrados)
+
+    def _actualizar_contador(self):
+        texto = f"{len(self.tracks_mostrados)} de {len(self.todos_los_tracks)} tracks"
+        if self.ids_seleccionados:
+            texto += f"  ·  {len(self.ids_seleccionados)} marcados para descargar"
+        self.etiqueta_contador.setText(texto)
+
+    def _ids_para_descargar(self):
+        """
+        La seleccion actual como lista ordenada, o None si no hay nada
+        marcado. None es justo lo que las acciones interpretan como
+        "sin filtro: descarga todos los pendientes".
+        """
+
+        return sorted(self.ids_seleccionados) if self.ids_seleccionados else None
+
+    def _track_de_fila(self, fila):
+        """
+        Track que ocupa una fila de la tabla, resuelto por el id que
+        guarda la propia celda.
+
+        No se puede usar tracks_mostrados[fila]: la tabla tiene el
+        ordenado activado, asi que en cuanto el usuario pincha una
+        cabecera para ordenar, el numero de fila y la posicion en la
+        lista dejan de coincidir -- y se acabaria abriendo la ficha de
+        un track distinto al que se hizo doble clic.
+        """
+
+        if fila < 0 or fila >= self.tabla.rowCount():
+            return None
+
+        item = self.tabla.item(fila, 0)
+        if item is None:
+            return None
+
+        track_id = item.data(Qt.UserRole)
+        if track_id is None:
+            return None
+
+        for track in self.tracks_mostrados:
+            if track.id == track_id:
+                return track
+
+        return None
 
     def abrir_ficha_track(self, fila, columna):
         """
@@ -538,12 +746,9 @@ class MainWindow(QMainWindow):
         guarda, se recarga la biblioteca para reflejar los cambios.
         """
 
-        if fila < 0 or fila >= len(self.tracks_mostrados):
-            return
+        track = self._track_de_fila(fila)
 
-        track = self.tracks_mostrados[fila]
-
-        if track.id is None:
+        if track is None or track.id is None:
             return
 
         dialogo = TrackDetailDialog(track, self.repository, parent=self)

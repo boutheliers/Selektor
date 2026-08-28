@@ -152,32 +152,66 @@ def enriquecer_musicbrainz(on_progreso=None):
     }
 
 
-def _tracks_pendientes_de_descargar():
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute("""
+def _tracks_pendientes_de_descargar(ids=None):
+    """
+    Devuelve los candidatos a descarga: tracks con url y todavia sin
+    descargar.
+
+    Si se pasa 'ids' (los que el usuario ha marcado con el checkbox de
+    la tabla), el resultado se restringe ademas a esos ids. Un 'ids'
+    vacio o None significa "sin filtro" -- se devuelven todos los
+    pendientes, que es el comportamiento de siempre: la seleccion es
+    un filtro opcional, no una obligacion.
+    """
+
+    consulta = """
         SELECT id, artist, track, url
         FROM tracks
         WHERE url IS NOT NULL AND url != ''
           AND (downloaded IS NULL OR downloaded = 0)
-        ORDER BY id
-    """)
+    """
+    parametros = []
+
+    if ids:
+        # Parametros posicionales uno por id: nunca interpolar valores
+        # directamente en el SQL, aunque vengan de nuestra propia GUI.
+        parametros = [int(i) for i in ids]
+        marcadores = ",".join("?" * len(parametros))
+        consulta += f" AND id IN ({marcadores})"
+
+    consulta += " ORDER BY id"
+
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(consulta, parametros)
     filas = cur.fetchall()
     conn.close()
     return filas
 
 
-def descargar_pendientes(on_progreso=None):
+def descargar_pendientes(on_progreso=None, ids=None):
+    """
+    Descarga el audio de los tracks pendientes.
+
+    'ids' es la seleccion hecha con los checkboxes de la tabla. Si no
+    se pasa nada (o va vacio) se descargan TODOS los pendientes, como
+    hasta ahora.
+    """
+
     repo = TrackRepository()
     servicio = DownloaderService(carpeta="downloads")
 
-    tracks = _tracks_pendientes_de_descargar()
+    tracks = _tracks_pendientes_de_descargar(ids)
     total = len(tracks)
 
-    print(f"Tracks pendientes de descargar: {total}")
+    if ids:
+        print(f"Tracks marcados: {len(ids)} — pendientes de descargar: {total}")
+    else:
+        print(f"Tracks pendientes de descargar: {total}")
     print()
 
     descargados = 0
+    fallidos = []
 
     for indice, (track_id, artist, title, url) in enumerate(tracks, start=1):
         etiqueta = f"{artist} - {title}" if artist else title
@@ -188,7 +222,9 @@ def descargar_pendientes(on_progreso=None):
         resultado = servicio.procesar_track(track_id, artist, title, url)
 
         if resultado is None:
-            print("FALLO")
+            motivo = getattr(servicio, "ultimo_error", "")
+            print(f"FALLO — {motivo}" if motivo else "FALLO")
+            fallidos.append(f"[{track_id}] {etiqueta}: {motivo or 'sin detalle'}")
             continue
 
         repo.enriquecer_campos(track_id, resultado)
@@ -198,10 +234,19 @@ def descargar_pendientes(on_progreso=None):
     print()
     print(f"Descargados: {descargados}/{total}")
 
-    return {"tipo": "Descarga de audio", "descargados": descargados, "pendientes": total}
+    if fallidos:
+        print()
+        print("No se pudieron descargar:")
+        for linea in fallidos:
+            print(f"  - {linea}")
+
+    resumen = {"tipo": "Descarga de audio", "descargados": descargados, "pendientes": total}
+    if ids:
+        resumen["seleccionados"] = len(ids)
+    return resumen
 
 
-def actualizar_biblioteca(discogs_token, descargar=False, on_progreso=None):
+def actualizar_biblioteca(discogs_token, descargar=False, on_progreso=None, ids_descarga=None):
     """
     Encadena en un solo paso lo que antes eran 2 o 3 botones sueltos:
     enriquecer con Discogs, despues con MusicBrainz (sobre lo que siga
@@ -210,6 +255,12 @@ def actualizar_biblioteca(discogs_token, descargar=False, on_progreso=None):
     puesto por cada funcion) y esta funcion devuelve un resumen
     combinado de las 3, para mostrar un solo mensaje final en vez de
     tener que leer el log linea a linea.
+
+    'ids_descarga' es la seleccion de checkboxes de la tabla y solo
+    afecta a la fase de descarga: el enriquecimiento (Discogs y
+    MusicBrainz) sigue pasando por todo lo que le falten datos, porque
+    consultar metadatos es rapido y gratis, mientras que bajar audio
+    no lo es.
     """
 
     print("=" * 60)
@@ -225,7 +276,7 @@ def actualizar_biblioteca(discogs_token, descargar=False, on_progreso=None):
     resumen_descarga = None
     if descargar:
         print()
-        resumen_descarga = descargar_pendientes(on_progreso=on_progreso)
+        resumen_descarga = descargar_pendientes(on_progreso=on_progreso, ids=ids_descarga)
 
     print()
     print("=" * 60)
@@ -240,6 +291,8 @@ def actualizar_biblioteca(discogs_token, descargar=False, on_progreso=None):
         resultado["MusicBrainz — sin conexión"] = resumen_musicbrainz["sin_conexion"]
     if resumen_descarga is not None:
         resultado["Descargados"] = f"{resumen_descarga['descargados']}/{resumen_descarga['pendientes']}"
+        if "seleccionados" in resumen_descarga:
+            resultado["Descarga — marcados"] = resumen_descarga["seleccionados"]
 
     return resultado
 

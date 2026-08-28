@@ -2,6 +2,35 @@
 from models.track import Track
 from services.parser import parse_title
 
+SUFIJO_TOPIC = " - Topic"
+
+
+def artista_desde_canal(channel):
+    """
+    Extrae el artista del nombre de un canal auto-generado de YouTube
+    Music, que siempre se llama "<Artista> - Topic".
+
+    Hace falta porque en esos videos el titulo es el tema pelado
+    ("Equinoxe") sin el "Artista - " delante, y yt-dlp no siempre
+    trae el campo 'artist'. Sin esto el track se guarda sin artista,
+    y un track sin artista queda fuera del enriquecimiento con
+    Discogs y MusicBrainz, que exigen ese campo para buscar.
+
+    Devuelve "" si el canal no es de tipo Topic: el nombre de un canal
+    normal (un sello, un podcast, un recopilatorio) no es el artista
+    del tema y suponerlo estropearia mas de lo que arregla.
+    """
+
+    if not channel:
+        return ""
+
+    canal = channel.strip()
+
+    if canal.endswith(SUFIJO_TOPIC):
+        return canal[: -len(SUFIJO_TOPIC)].strip()
+
+    return ""
+
 
 def limpiar_artista(cadena):
     """
@@ -70,10 +99,16 @@ class YouTubeService:
         year = video.get("release_year")
         release_date = video.get("release_date") or ""
 
+        channel = video.get("channel", "") or ""
+
         parsed = parse_title(title)
 
         if not artist:
             artist = parsed["artist"]
+        if not artist:
+            # Ultimo recurso: los canales "<Artista> - Topic" de
+            # YouTube Music, donde el titulo no lleva el artista.
+            artist = artista_desde_canal(channel)
         if not track_title:
             track_title = parsed["track"]
 
@@ -92,7 +127,7 @@ class YouTubeService:
             year=year,
             release_date=release_date,
             youtube_url=f"https://www.youtube.com/watch?v={video.get('id', '')}",
-            channel=video.get("channel", "") or "",
+            channel=channel,
             source="youtube",
         )
 

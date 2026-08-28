@@ -37,3 +37,6 @@ dist/
 
 # === Editor ===
 .vscode/
+
+# === Limpieza (2026-08-28) ===
+_papelera/

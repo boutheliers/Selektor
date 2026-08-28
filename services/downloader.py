@@ -1,4 +1,5 @@
 ﻿import os
+import glob
 import numpy as np
 import librosa
 import yt_dlp
@@ -27,6 +28,11 @@ class DownloaderService:
         self.carpeta = carpeta
         os.makedirs(self.carpeta, exist_ok=True)
 
+        # Motivo del ultimo fallo de descarga, para que quien llama
+        # pueda decir POR QUE fallo un track en vez de un "FALLO"
+        # pelado que no permite arreglar nada.
+        self.ultimo_error = ""
+
     @staticmethod
     def _nombre_archivo(track_id, artist, title):
         base = f"{artist} - {title}" if artist else title
@@ -39,6 +45,8 @@ class DownloaderService:
         None si fallo. Si el archivo ya existe (por nombre), no
         vuelve a descargar.
         """
+        self.ultimo_error = ""
+
         nombre_base = self._nombre_archivo(track_id, artist, title)
         ruta_esperada = os.path.join(self.carpeta, f"{nombre_base}.mp3")
 
@@ -56,19 +64,45 @@ class DownloaderService:
                 "preferredquality": "320",
             }],
             "quiet": True,
-            "ignoreerrors": True,
+            # ignoreerrors=False A PROPOSITO: con True, yt-dlp se traga
+            # el error, no lanza nada y devuelve None -- el motivo real
+            # ("Video unavailable", "Private video", "Sign in to
+            # confirm your age"...) se pierde y aqui solo quedaba un
+            # "FALLO" sin explicacion. Descargamos de uno en uno, asi
+            # que no hay lote que proteger: preferimos la excepcion.
+            "ignoreerrors": False,
+            "no_warnings": True,
         }
 
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                ydl.extract_info(youtube_url, download=True)
+                info = ydl.extract_info(youtube_url, download=True)
         except Exception as e:
-            print(f"    [error de descarga: {e}]")
+            self.ultimo_error = str(e).strip().replace("\n", " ")
+            return None
+
+        if info is None:
+            self.ultimo_error = (
+                "YouTube no devolvió información del vídeo "
+                "(puede estar privado, borrado o bloqueado por región)"
+            )
             return None
 
         if os.path.exists(ruta_esperada):
             return ruta_esperada
 
+        # Red de seguridad: el audio puede haberse guardado con un
+        # nombre ligeramente distinto al esperado (yt-dlp aplica su
+        # propia limpieza de caracteres encima de la nuestra). Antes
+        # eso se reportaba como fallo aunque el mp3 estuviera ahi.
+        candidatos = glob.glob(os.path.join(self.carpeta, f"{track_id:04d} - *.mp3"))
+        if candidatos:
+            return candidatos[0]
+
+        self.ultimo_error = (
+            "la descarga terminó sin error pero no apareció el mp3 "
+            "(suele ser ffmpeg: comprueba que está instalado y en el PATH)"
+        )
         return None
 
     @staticmethod

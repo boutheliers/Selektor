@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from services.youtube import YouTubeService, limpiar_artista
+from services.youtube import YouTubeService, limpiar_artista, artista_desde_canal
 
 
 # ---------------------------------------------------------------------
@@ -28,8 +28,79 @@ def test_limpiar_artista_none_se_devuelve_igual():
 
 
 # ---------------------------------------------------------------------
+# artista_desde_canal
+# ---------------------------------------------------------------------
+
+def test_artista_desde_canal_topic():
+    assert artista_desde_canal("Janeret - Topic") == "Janeret"
+    assert artista_desde_canal("Archie Hamilton - Topic") == "Archie Hamilton"
+
+
+def test_artista_desde_canal_conserva_guiones_del_propio_nombre():
+    assert artista_desde_canal("Jean-Michel Jarre - Topic") == "Jean-Michel Jarre"
+
+
+def test_artista_desde_canal_ignora_canales_normales():
+    """
+    Un canal que no es Topic puede ser un sello, un podcast o un
+    recopilatorio: su nombre no es el artista del tema.
+    """
+    assert artista_desde_canal("Sukhumvit Records") == ""
+    assert artista_desde_canal("Boiler Room") == ""
+    assert artista_desde_canal("") == ""
+    assert artista_desde_canal(None) == ""
+
+
+# ---------------------------------------------------------------------
 # _procesar_video
 # ---------------------------------------------------------------------
+
+def test_procesar_video_saca_el_artista_del_canal_topic_si_no_hay_otra_pista():
+    """
+    Caso real: los canales auto-generados de YouTube Music suben el
+    tema con el titulo pelado y sin campo 'artist'. Sin este rescate
+    el track se guarda sin artista, y un track sin artista nunca se
+    enriquece con Discogs ni MusicBrainz.
+    """
+    servicio = YouTubeService()
+    video = {
+        "id": "N_f0sVNwmxc",
+        "title": "Equinoxe",
+        "channel": "Janeret - Topic",
+    }
+
+    track = servicio._procesar_video(video)
+
+    assert track.artist == "Janeret"
+    assert track.title == "Equinoxe"
+    assert track.channel == "Janeret - Topic"
+
+
+def test_procesar_video_prefiere_el_artista_del_titulo_al_del_canal():
+    servicio = YouTubeService()
+    video = {
+        "id": "vid",
+        "title": "Otro Artista - Un Tema",
+        "channel": "Janeret - Topic",
+    }
+
+    track = servicio._procesar_video(video)
+
+    assert track.artist == "Otro Artista"
+
+
+def test_procesar_video_no_inventa_artista_desde_un_canal_normal():
+    servicio = YouTubeService()
+    video = {
+        "id": "vid",
+        "title": "Un Tema Sin Guion",
+        "channel": "Sello Cualquiera",
+    }
+
+    track = servicio._procesar_video(video)
+
+    assert track.artist == ""
+
 
 def test_procesar_video_none_devuelve_none():
     servicio = YouTubeService()
