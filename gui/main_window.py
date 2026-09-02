@@ -11,6 +11,7 @@ from PySide6.QtGui import QIcon
 from database.repository import TrackRepository
 from gui.worker import Worker
 from gui.wishlist_tab import WishlistTab
+from gui.sets_tab import SetsTab
 from gui.track_dialog import TrackDetailDialog
 from gui.inicio_tab import InicioTab
 from gui import acciones
@@ -20,6 +21,8 @@ from core.user_config import get_discogs_token
 from core.paths import get_icon_path
 from core.tag_catalog import get_all_tags
 from gui.token_dialog import ask_discogs_token_gui
+from gui.autotag_dialog import PropuestaTagsDialog
+from core.autotag import proponer_tags, aplicar_propuestas
 from core.spotify_auth import hacer_login_spotify, get_spotify_refresh_token
 from PySide6.QtWidgets import QMessageBox
 
@@ -203,6 +206,14 @@ class MainWindow(QMainWindow):
         self.boton_descargar.clicked.connect(self.accion_descargar)
         barra_acciones.addWidget(self.boton_descargar)
 
+        self.boton_etiquetar_bpm = QPushButton("🏷️ Etiquetar por BPM")
+        self.boton_etiquetar_bpm.setToolTip(
+            "Propone etiquetas de energía y momento a partir del BPM de cada track. "
+            "Se revisan antes de aplicarse, y no se toca lo que ya esté etiquetado."
+        )
+        self.boton_etiquetar_bpm.clicked.connect(self.accion_etiquetar_por_bpm)
+        barra_acciones.addWidget(self.boton_etiquetar_bpm)
+
         self.boton_exportar_excel = QPushButton("📊 Exportar a Excel")
         self.boton_exportar_excel.clicked.connect(self.accion_exportar_excel)
         barra_acciones.addWidget(self.boton_exportar_excel)
@@ -213,7 +224,7 @@ class MainWindow(QMainWindow):
             self.boton_importar_youtube, self.boton_importar_spotify,
             self.boton_importar_manual, self.boton_actualizar_biblioteca,
             self.boton_discogs, self.boton_musicbrainz, self.boton_descargar,
-            self.boton_exportar_excel,
+            self.boton_etiquetar_bpm, self.boton_exportar_excel,
         ]
 
         # --- Barra de progreso: oculta hasta que una accion la
@@ -271,6 +282,9 @@ class MainWindow(QMainWindow):
         pestañas.addTab(self.inicio_tab, "🏠 Inicio")
 
         pestañas.addTab(central, "Biblioteca")
+
+        self.sets_tab = SetsTab(self.repository)
+        pestañas.addTab(self.sets_tab, "🎛 Sets")
 
         self.wishlist_tab = WishlistTab(self.repository)
         pestañas.addTab(self.wishlist_tab, "Wishlist")
@@ -438,6 +452,43 @@ class MainWindow(QMainWindow):
 
     def accion_exportar_excel(self):
         self._lanzar_worker(acciones.exportar_biblioteca)
+
+    def accion_etiquetar_por_bpm(self):
+        """
+        Propone tags de energía y momento a partir del BPM y los aplica
+        tras la revisión del usuario.
+
+        No va por el Worker a propósito: es cálculo en memoria sobre
+        tracks ya cargados, sin red ni audio. Instantáneo, y lanzarlo en
+        un hilo solo añadiría complicación.
+        """
+
+        propuestas = proponer_tags(self.todos_los_tracks)
+
+        if not propuestas:
+            QMessageBox.information(
+                self, "Etiquetar por BPM",
+                "No hay nada que proponer.\n\n"
+                "O tus tracks no tienen BPM todavía (se rellena al descargar "
+                "el audio), o ya tienen decididas las etiquetas de energía y "
+                "momento.",
+            )
+            return
+
+        dialogo = PropuestaTagsDialog(propuestas, parent=self)
+
+        if not dialogo.exec():
+            return
+
+        aceptadas = dialogo.propuestas_aceptadas()
+        tocados = aplicar_propuestas(self.repository, aceptadas)
+
+        self.cargar_datos()
+
+        QMessageBox.information(
+            self, "Etiquetar por BPM",
+            f"Etiquetados {tocados} tracks.",
+        )
 
     def accion_actualizar_biblioteca(self):
         """

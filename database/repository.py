@@ -1,6 +1,14 @@
-﻿from database.connection import get_connection
+﻿from datetime import datetime
+
+from database.connection import get_connection
 from models.track import Track
 from models.tag import Tag
+from models.venue import Venue, normalizar_nombre_lugar
+from models.set import Set, SetTrack, ESTADOS
+
+
+def _ahora() -> str:
+    return datetime.now().isoformat(timespec="seconds")
 
 
 class TrackRepository:
@@ -130,6 +138,98 @@ class TrackRepository:
                         REFERENCES tracks(id)
                         ON DELETE SET NULL
                 )
+            """)
+
+            # --- Sets y lugares (V3) ---
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS venues (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                    name TEXT NOT NULL DEFAULT '',
+                    -- Nombre normalizado (minusculas, sin acentos). Es
+                    -- el que decide si dos lugares son el mismo, y por
+                    -- eso es el UNIQUE: sin el, cada errata al escribir
+                    -- crearia una sala nueva y partiria el historico.
+                    name_key TEXT NOT NULL UNIQUE,
+
+                    city TEXT DEFAULT '',
+                    venue_type TEXT DEFAULT '',
+                    capacity INTEGER,
+                    notes TEXT DEFAULT '',
+
+                    created_at TEXT DEFAULT '',
+                    updated_at TEXT DEFAULT ''
+                )
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                    venue_id INTEGER,
+                    name TEXT DEFAULT '',
+
+                    date TEXT DEFAULT '',
+                    start_time TEXT DEFAULT '',
+                    end_time TEXT DEFAULT '',
+
+                    party_type TEXT DEFAULT '',
+                    promoter TEXT DEFAULT '',
+                    audience TEXT DEFAULT '',
+                    previous_dj TEXT DEFAULT '',
+                    expectations TEXT DEFAULT '',
+
+                    expected_attendance INTEGER,
+                    real_attendance INTEGER,
+
+                    status TEXT DEFAULT 'planificado',
+                    notes TEXT DEFAULT '',
+
+                    created_at TEXT DEFAULT '',
+                    updated_at TEXT DEFAULT '',
+
+                    FOREIGN KEY (venue_id)
+                        REFERENCES venues(id)
+                        ON DELETE SET NULL
+                )
+            """)
+
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS set_tracks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                    set_id INTEGER NOT NULL,
+                    track_id INTEGER NOT NULL,
+
+                    position INTEGER DEFAULT 0,
+
+                    -- 'played' separa lo planificado de lo que sono de
+                    -- verdad; 'improvised' marca lo que no estaba en el
+                    -- plan y acabo pinchandose.
+                    played INTEGER DEFAULT 0,
+                    improvised INTEGER DEFAULT 0,
+                    played_at TEXT DEFAULT '',
+                    notes TEXT DEFAULT '',
+
+                    FOREIGN KEY (set_id)
+                        REFERENCES sets(id)
+                        ON DELETE CASCADE,
+
+                    FOREIGN KEY (track_id)
+                        REFERENCES tracks(id)
+                        ON DELETE CASCADE
+                )
+            """)
+
+            cursor.execute("""
+                CREATE INDEX IF NOT EXISTS idx_set_tracks_set
+                ON set_tracks (set_id, position)
+            """)
+
+            cursor.execute("""
+                CREATE INDEX IF NOT EXISTS idx_sets_venue
+                ON sets (venue_id, date)
             """)
 
             conn.commit()
@@ -887,3 +987,558 @@ class TrackRepository:
         conn.close()
 
         return filas_afectadas > 0
+
+    # ==================================================================
+    # Lugares (V3)
+    # ==================================================================
+
+    _VENUE_COLUMNS = [
+        "id", "name", "city", "venue_type", "capacity", "notes",
+        "created_at", "updated_at",
+    ]
+    _VENUE_COLUMNS_SQL = ", ".join(_VENUE_COLUMNS)
+
+    @staticmethod
+    def _row_to_venue(row) -> Venue:
+        return Venue(
+            id=row[0],
+            name=row[1] or "",
+            city=row[2] or "",
+            venue_type=row[3] or "",
+            capacity=row[4],
+            notes=row[5] or "",
+            created_at=row[6] or "",
+            updated_at=row[7] or "",
+        )
+
+    def save_venue(self, venue: Venue) -> int:
+        """
+        Crea o actualiza un lugar y devuelve su id.
+
+        La identidad es el nombre normalizado, no el id: guardar
+        "Razzmatazz" cuando ya existe "razzmatazz " actualiza el que
+        habia en vez de crear un duplicado. Es justo lo que evita que
+        el historico de una sala acabe partido en tres.
+
+        Al actualizar un lugar que ya existe NO se machacan sus campos
+        con valores vacios: si escribes el nombre a la carrera al crear
+        un set, no deberia borrarte la ciudad ni las notas que tenias
+        de esa cabina.
+        """
+
+        clave = normalizar_nombre_lugar(venue.name)
+
+        if not clave:
+            raise ValueError("Un lugar necesita nombre.")
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        try:
+            fila = None
+
+            if venue.id is not None:
+                cursor.execute(
+                    f"SELECT {self._VENUE_COLUMNS_SQL} FROM venues WHERE id = ?",
+                    (venue.id,),
+                )
+                fila = cursor.fetchone()
+
+            if fila is None:
+                cursor.execute(
+                    f"SELECT {self._VENUE_COLUMNS_SQL} FROM venues WHERE name_key = ?",
+                    (clave,),
+                )
+                fila = cursor.fetchone()
+
+            ahora = _ahora()
+
+            if fila is None:
+                cursor.execute("""
+                    INSERT INTO venues (
+                        name, name_key, city, venue_type, capacity, notes,
+                        created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    venue.name.strip(), clave, venue.city, venue.venue_type,
+                    venue.capacity, venue.notes, ahora, ahora,
+                ))
+                conn.commit()
+                return cursor.lastrowid
+
+            existente = self._row_to_venue(fila)
+
+            cursor.execute("""
+                UPDATE venues
+                SET name = ?, name_key = ?, city = ?, venue_type = ?,
+                    capacity = ?, notes = ?, updated_at = ?
+                WHERE id = ?
+            """, (
+                venue.name.strip() or existente.name,
+                clave,
+                venue.city or existente.city,
+                venue.venue_type or existente.venue_type,
+                venue.capacity if venue.capacity is not None else existente.capacity,
+                venue.notes or existente.notes,
+                ahora,
+                existente.id,
+            ))
+
+            conn.commit()
+            return existente.id
+
+        except Exception:
+            conn.rollback()
+            raise
+
+        finally:
+            conn.close()
+
+    def get_or_create_venue(self, name: str, city: str = "") -> int:
+        """
+        Id del lugar con ese nombre, creandolo si hace falta. Pensado
+        para la ficha del set, donde el usuario escribe el nombre de la
+        sala y no deberia tener que darla de alta aparte.
+        """
+
+        return self.save_venue(Venue(name=name, city=city))
+
+    def find_venue_by_name(self, name: str) -> Venue | None:
+        """Busca un lugar por nombre, ignorando mayusculas y acentos."""
+
+        clave = normalizar_nombre_lugar(name)
+
+        if not clave:
+            return None
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            f"SELECT {self._VENUE_COLUMNS_SQL} FROM venues WHERE name_key = ?",
+            (clave,),
+        )
+        fila = cursor.fetchone()
+        conn.close()
+
+        return None if fila is None else self._row_to_venue(fila)
+
+    def get_venue(self, venue_id: int) -> Venue | None:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            f"SELECT {self._VENUE_COLUMNS_SQL} FROM venues WHERE id = ?",
+            (venue_id,),
+        )
+        fila = cursor.fetchone()
+        conn.close()
+
+        return None if fila is None else self._row_to_venue(fila)
+
+    def get_all_venues(self) -> list[Venue]:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            f"SELECT {self._VENUE_COLUMNS_SQL} FROM venues ORDER BY name_key"
+        )
+        filas = cursor.fetchall()
+        conn.close()
+
+        return [self._row_to_venue(f) for f in filas]
+
+    # ==================================================================
+    # Sets (V3)
+    # ==================================================================
+
+    _SET_COLUMNS = [
+        "id", "venue_id", "name", "date", "start_time", "end_time",
+        "party_type", "promoter", "audience", "previous_dj", "expectations",
+        "expected_attendance", "real_attendance", "status", "notes",
+        "created_at", "updated_at",
+    ]
+    _SET_COLUMNS_SQL = ", ".join(_SET_COLUMNS)
+
+    @staticmethod
+    def _row_to_set(row) -> Set:
+        return Set(
+            id=row[0],
+            venue_id=row[1],
+            name=row[2] or "",
+            date=row[3] or "",
+            start_time=row[4] or "",
+            end_time=row[5] or "",
+            party_type=row[6] or "",
+            promoter=row[7] or "",
+            audience=row[8] or "",
+            previous_dj=row[9] or "",
+            expectations=row[10] or "",
+            expected_attendance=row[11],
+            real_attendance=row[12],
+            status=row[13] or ESTADOS[0],
+            notes=row[14] or "",
+            created_at=row[15] or "",
+            updated_at=row[16] or "",
+        )
+
+    def save_set(self, set_obj: Set) -> int:
+        """
+        Crea o actualiza un set y devuelve su id.
+
+        A diferencia de save() de tracks, aqui se SOBREESCRIBE todo lo
+        que venga: un set lo escribe el usuario a mano, campo a campo,
+        y si borra el aforo esperado es porque quiere borrarlo. No hay
+        enriquecimiento automatico del que protegerse.
+        """
+
+        if set_obj.status not in ESTADOS:
+            raise ValueError(
+                f"Estado invalido: {set_obj.status!r}. Debe ser uno de {ESTADOS}"
+            )
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        valores = (
+            set_obj.venue_id, set_obj.name, set_obj.date,
+            set_obj.start_time, set_obj.end_time, set_obj.party_type,
+            set_obj.promoter, set_obj.audience, set_obj.previous_dj,
+            set_obj.expectations, set_obj.expected_attendance,
+            set_obj.real_attendance, set_obj.status, set_obj.notes,
+        )
+
+        try:
+            ahora = _ahora()
+
+            if set_obj.id is None:
+                cursor.execute("""
+                    INSERT INTO sets (
+                        venue_id, name, date, start_time, end_time,
+                        party_type, promoter, audience, previous_dj,
+                        expectations, expected_attendance, real_attendance,
+                        status, notes, created_at, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, valores + (ahora, ahora))
+                conn.commit()
+                return cursor.lastrowid
+
+            cursor.execute("""
+                UPDATE sets
+                SET venue_id = ?, name = ?, date = ?, start_time = ?,
+                    end_time = ?, party_type = ?, promoter = ?, audience = ?,
+                    previous_dj = ?, expectations = ?, expected_attendance = ?,
+                    real_attendance = ?, status = ?, notes = ?, updated_at = ?
+                WHERE id = ?
+            """, valores + (ahora, set_obj.id))
+
+            conn.commit()
+            return set_obj.id
+
+        except Exception:
+            conn.rollback()
+            raise
+
+        finally:
+            conn.close()
+
+    def get_set(self, set_id: int) -> Set | None:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            f"SELECT {self._SET_COLUMNS_SQL} FROM sets WHERE id = ?",
+            (set_id,),
+        )
+        fila = cursor.fetchone()
+        conn.close()
+
+        return None if fila is None else self._row_to_set(fila)
+
+    def get_all_sets(self) -> list[Set]:
+        """Todos los sets, del mas reciente al mas antiguo."""
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(f"""
+            SELECT {self._SET_COLUMNS_SQL}
+            FROM sets
+            ORDER BY date DESC, start_time DESC, id DESC
+        """)
+        filas = cursor.fetchall()
+        conn.close()
+
+        return [self._row_to_set(f) for f in filas]
+
+    def get_sets_by_venue(self, venue_id: int) -> list[Set]:
+        """
+        Historico de una sala: todo lo que has pinchado alli, de lo mas
+        reciente a lo mas antiguo. Es lo que quieres tener delante
+        cuando vuelven a llamarte del mismo sitio.
+        """
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(f"""
+            SELECT {self._SET_COLUMNS_SQL}
+            FROM sets
+            WHERE venue_id = ?
+            ORDER BY date DESC, start_time DESC, id DESC
+        """, (venue_id,))
+        filas = cursor.fetchall()
+        conn.close()
+
+        return [self._row_to_set(f) for f in filas]
+
+    def cambiar_estado_set(self, set_id: int, estado: str) -> bool:
+        """
+        Mueve el set por su ciclo de vida (planificado -> en curso ->
+        tocado). Es una operacion propia y no un save_set completo
+        porque en cabina se pulsa un boton, no se reenvia el formulario.
+        """
+
+        if estado not in ESTADOS:
+            raise ValueError(f"Estado invalido: {estado!r}. Debe ser uno de {ESTADOS}")
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            "UPDATE sets SET status = ?, updated_at = ? WHERE id = ?",
+            (estado, _ahora(), set_id),
+        )
+
+        conn.commit()
+        afectadas = cursor.rowcount
+        conn.close()
+
+        return afectadas > 0
+
+    def eliminar_set(self, set_id: int) -> bool:
+        """
+        Borra un set y su tracklist. Los tracks de la biblioteca no se
+        tocan: solo desaparece el registro de que sonaron esa noche.
+        """
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("DELETE FROM set_tracks WHERE set_id = ?", (set_id,))
+        cursor.execute("DELETE FROM sets WHERE id = ?", (set_id,))
+
+        conn.commit()
+        afectadas = cursor.rowcount
+        conn.close()
+
+        return afectadas > 0
+
+    # ==================================================================
+    # Tracklist de un set (V3)
+    # ==================================================================
+
+    _SET_TRACK_COLUMNS = [
+        "id", "set_id", "track_id", "position", "played", "improvised",
+        "played_at", "notes",
+    ]
+    _SET_TRACK_COLUMNS_SQL = ", ".join(_SET_TRACK_COLUMNS)
+
+    @staticmethod
+    def _row_to_set_track(row) -> SetTrack:
+        return SetTrack(
+            id=row[0],
+            set_id=row[1],
+            track_id=row[2],
+            position=row[3] or 0,
+            played=bool(row[4]),
+            improvised=bool(row[5]),
+            played_at=row[6] or "",
+            notes=row[7] or "",
+        )
+
+    def get_tracklist(self, set_id: int) -> list[SetTrack]:
+        """Tracklist de un set, en su orden."""
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(f"""
+            SELECT {self._SET_TRACK_COLUMNS_SQL}
+            FROM set_tracks
+            WHERE set_id = ?
+            ORDER BY position, id
+        """, (set_id,))
+        filas = cursor.fetchall()
+        conn.close()
+
+        return [self._row_to_set_track(f) for f in filas]
+
+    def set_tracklist(self, set_id: int, track_ids: list[int]) -> None:
+        """
+        Deja el set exactamente con esos tracks, en ese orden.
+
+        Punto importante: **conserva lo ya pinchado**. Reordenar la
+        lista a mitad de sesion, o quitar un tema que aun no ha sonado,
+        no puede borrar el registro de lo que ya sono — eso son hechos,
+        y perderlos vaciaria de sentido el historico. Un track que se
+        quita de la lista despues de haberse pinchado se mantiene, al
+        final y marcado como pinchado.
+        """
+
+        anteriores = {st.track_id: st for st in self.get_tracklist(set_id)}
+        deseados = list(dict.fromkeys(track_ids))  # sin duplicados, mismo orden
+
+        # Los que ya sonaron y ya no estan en la lista nueva: se
+        # respetan y van detras, porque pincharlos ya ocurrio.
+        pinchados_fuera = [
+            tid for tid, st in anteriores.items()
+            if st.played and tid not in deseados
+        ]
+
+        finales = deseados + pinchados_fuera
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        try:
+            cursor.execute("DELETE FROM set_tracks WHERE set_id = ?", (set_id,))
+
+            for posicion, track_id in enumerate(finales):
+                previo = anteriores.get(track_id)
+
+                cursor.execute("""
+                    INSERT INTO set_tracks (
+                        set_id, track_id, position, played, improvised,
+                        played_at, notes
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    set_id, track_id, posicion,
+                    int(previo.played) if previo else 0,
+                    int(previo.improvised) if previo else 0,
+                    previo.played_at if previo else "",
+                    previo.notes if previo else "",
+                ))
+
+            conn.commit()
+
+        except Exception:
+            conn.rollback()
+            raise
+
+        finally:
+            conn.close()
+
+    def anadir_track_a_set(
+        self, set_id: int, track_id: int, *,
+        improvised: bool = False, played: bool = False,
+    ) -> int:
+        """
+        Anade un track al final de la tracklist. Con improvised=True es
+        el caso de cabina: algo que no estaba en el plan y decides
+        pinchar sobre la marcha.
+
+        Si el track ya esta en la lista no se duplica; se devuelve la
+        fila que ya habia.
+        """
+
+        for st in self.get_tracklist(set_id):
+            if st.track_id == track_id:
+                return st.id
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM set_tracks WHERE set_id = ?",
+            (set_id,),
+        )
+        posicion = cursor.fetchone()[0]
+
+        cursor.execute("""
+            INSERT INTO set_tracks (
+                set_id, track_id, position, played, improvised, played_at, notes
+            )
+            VALUES (?, ?, ?, ?, ?, ?, '')
+        """, (
+            set_id, track_id, posicion, int(played), int(improvised),
+            _ahora() if played else "",
+        ))
+
+        conn.commit()
+        nuevo_id = cursor.lastrowid
+        conn.close()
+
+        return nuevo_id
+
+    def quitar_track_de_set(self, set_id: int, track_id: int) -> bool:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            "DELETE FROM set_tracks WHERE set_id = ? AND track_id = ?",
+            (set_id, track_id),
+        )
+
+        conn.commit()
+        afectadas = cursor.rowcount
+        conn.close()
+
+        return afectadas > 0
+
+    def marcar_track_pinchado(
+        self, set_id: int, track_id: int, pinchado: bool = True,
+    ) -> bool:
+        """
+        Marca (o desmarca) un track como realmente pinchado en ese set,
+        sellando la hora. Es la operacion que se usa en directo, y la
+        que convierte la tracklist de una intencion en un hecho.
+        """
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            UPDATE set_tracks
+            SET played = ?, played_at = ?
+            WHERE set_id = ? AND track_id = ?
+        """, (
+            int(pinchado),
+            _ahora() if pinchado else "",
+            set_id, track_id,
+        ))
+
+        conn.commit()
+        afectadas = cursor.rowcount
+        conn.close()
+
+        return afectadas > 0
+
+    def get_tracks_pinchados_en_lugar(self, venue_id: int) -> dict[int, str]:
+        """
+        Que has pinchado en esa sala y cuando fue la ultima vez:
+        {track_id: fecha del set mas reciente en que sono}.
+
+        Solo cuenta lo marcado como pinchado, no lo planificado. Es la
+        materia prima del motor de sugerencia del Sprint 4, que penaliza
+        repetir en un sitio lo que ya sono alli hace poco — y para eso
+        necesita hechos, no listas que quiza nunca se tocaron.
+        """
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT st.track_id, MAX(s.date)
+            FROM set_tracks st
+            JOIN sets s ON s.id = st.set_id
+            WHERE s.venue_id = ? AND st.played = 1
+            GROUP BY st.track_id
+        """, (venue_id,))
+        filas = cursor.fetchall()
+        conn.close()
+
+        return {track_id: fecha or "" for track_id, fecha in filas}
