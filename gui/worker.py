@@ -3,6 +3,8 @@ import io
 import threading
 from PySide6.QtCore import QThread, Signal
 
+from core.errores import registrar_error
+
 
 class _RedirectorStdout(io.TextIOBase):
     """
@@ -73,6 +75,10 @@ class Worker(QThread):
                 exito, mensaje = True, "Completado."
             except Exception as e:
                 exito, mensaje = False, f"Error: {e}"
+                # Se guarda para que el buzon de incidencias pueda
+                # adjuntarlo despues: cuando el usuario decide
+                # reportarlo ya no recuerda que decia exactamente.
+                registrar_error(e, contexto=getattr(self.funcion, "__name__", ""))
             finally:
                 sys.stdout = stdout_original
 

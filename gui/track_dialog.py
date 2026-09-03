@@ -8,6 +8,8 @@ from PySide6.QtGui import QDesktopServices
 
 from core.tag_catalog import get_all_tags
 
+from core.i18n import t
+
 MAX_RATING = 5
 COLUMNAS_TAGS = 3
 
@@ -52,7 +54,7 @@ class _SelectorEstrellas(QWidget):
             layout.addWidget(boton)
             self.botones.append(boton)
 
-        self.boton_quitar = QPushButton("Quitar valoración")
+        self.boton_quitar = QPushButton(t('Quitar valoración'))
         self.boton_quitar.setFlat(True)
         self.boton_quitar.clicked.connect(lambda: self._elegir(None))
         layout.addWidget(self.boton_quitar)
@@ -99,8 +101,8 @@ class TrackDetailDialog(QDialog):
         layout.addWidget(self._construir_grupo_notas())
 
         botones = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        botones.button(QDialogButtonBox.Save).setText("Guardar")
-        botones.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        botones.button(QDialogButtonBox.Save).setText(t('Guardar'))
+        botones.button(QDialogButtonBox.Cancel).setText(t('Cancelar'))
         botones.accepted.connect(self._guardar)
         botones.rejected.connect(self.reject)
         layout.addWidget(botones)
@@ -160,20 +162,20 @@ class TrackDetailDialog(QDialog):
         return layout
 
     def _construir_grupo_valoracion(self):
-        grupo = QGroupBox("Valoración")
+        grupo = QGroupBox(t('Valoración'))
         layout = QVBoxLayout(grupo)
 
         self.selector_estrellas = _SelectorEstrellas(self.track.rating)
         layout.addWidget(self.selector_estrellas)
 
-        self.check_favorito = QCheckBox("❤ Favorito")
+        self.check_favorito = QCheckBox(t('❤ Favorito'))
         self.check_favorito.setChecked(bool(self.track.favorite))
         layout.addWidget(self.check_favorito)
 
         return grupo
 
     def _construir_grupo_tags(self):
-        grupo = QGroupBox("Tags")
+        grupo = QGroupBox(t('Tags'))
         layout_grupo = QVBoxLayout(grupo)
 
         self.checks_tags = {}
@@ -221,11 +223,11 @@ class TrackDetailDialog(QDialog):
 
         fila_nuevo = QHBoxLayout()
         self.campo_tag_nuevo = QLineEdit()
-        self.campo_tag_nuevo.setPlaceholderText("Nuevo tag personalizado...")
+        self.campo_tag_nuevo.setPlaceholderText(t('Nuevo tag personalizado...'))
         self.campo_tag_nuevo.returnPressed.connect(self._anadir_tag_personalizado)
         fila_nuevo.addWidget(self.campo_tag_nuevo)
 
-        boton_anadir = QPushButton("Añadir tag")
+        boton_anadir = QPushButton(t('Añadir tag'))
         boton_anadir.clicked.connect(self._anadir_tag_personalizado)
         fila_nuevo.addWidget(boton_anadir)
 
@@ -262,13 +264,13 @@ class TrackDetailDialog(QDialog):
         self._layout_tags_contenido.insertLayout(indice_stretch, fila)
 
     def _construir_grupo_notas(self):
-        grupo = QGroupBox("Notas")
+        grupo = QGroupBox(t('Notas'))
         layout = QVBoxLayout(grupo)
 
         self.campo_notas = QPlainTextEdit()
         self.campo_notas.setPlainText(self.track.notes or "")
         self.campo_notas.setPlaceholderText(
-            "Ej: 'Perfecto para abrir una sesión. Funciona genial después de...'"
+            t("Ej: 'Perfecto para abrir una sesión. Funciona genial después de...'")
         )
         layout.addWidget(self.campo_notas)
 

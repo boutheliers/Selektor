@@ -1,5 +1,7 @@
 from PySide6.QtWidgets import QInputDialog, QLineEdit
 
+from core.i18n import t
+
 
 def ask_discogs_token_gui() -> str:
     """
@@ -9,11 +11,8 @@ def ask_discogs_token_gui() -> str:
     """
     texto, aceptado = QInputDialog.getText(
         None,
-        "Token de Discogs necesario",
-        "Para enriquecer con Discogs necesitas un token personal.\n"
-        "Consíguelo gratis (tarda 1 minuto) en:\n"
-        "https://www.discogs.com/settings/developers\n\n"
-        "Pega aquí tu token:",
+        t('Token de Discogs necesario'),
+        t('Para enriquecer con Discogs necesitas un token personal.\nConsíguelo gratis (tarda 1 minuto) en:\nhttps://www.discogs.com/settings/developers\n\nPega aquí tu token:'),
         QLineEdit.Normal,
         "",
     )

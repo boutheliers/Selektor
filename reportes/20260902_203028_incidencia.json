@@ -1,0 +1,7 @@
+{
+  "tipo": "incidencia",
+  "titulo": "Algo",
+  "asunto": "[Selektor 0.1.0] Incidencia: Algo",
+  "cuerpo": "\n\n---\nTipo: incidencia\nFecha: 2026-09-02T20:30:28\n\nDatos técnicos:\n  aplicacion: Selektor 0.1.0\n  sistema: Windows 11\n  python: 3.14.6\n  pyside6: 6.11.2\n  empaquetado: no (modo desarrollo)",
+  "guardado": "2026-09-02T20:30:28"
+}

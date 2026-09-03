@@ -70,6 +70,23 @@ def get_config_path() -> Path:
     return get_data_dir() / "user_config.json"
 
 
+def get_i18n_dir() -> Path:
+    """
+    Carpeta con los ficheros de traducción (i18n/es.json, en.json...).
+
+    Son datos del programa, no del usuario: viven junto al código, y en
+    el .exe los extrae PyInstaller a sys._MEIPASS igual que el icono.
+    Por eso NO usa get_data_dir(), que apunta a %APPDATA%.
+    """
+
+    if is_frozen():
+        base_dir = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    else:
+        base_dir = Path(__file__).resolve().parent.parent
+
+    return base_dir / "i18n"
+
+
 def get_icon_path() -> Path:
     """
     Ruta al icono de la app (assets/icono.ico), tanto en modo

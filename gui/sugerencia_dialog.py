@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
 )
 
+from core.i18n import t
+
 COL_INCLUIR = 0
 COL_FASE = 1
 COL_ARTISTA = 2
@@ -27,7 +29,7 @@ class SugerenciaDialog(QDialog):
     def __init__(self, sugerencias, set_obj, parent=None):
         super().__init__(parent)
 
-        self.setWindowTitle("Tracklist propuesta")
+        self.setWindowTitle(t('Tracklist propuesta'))
         self.resize(880, 620)
 
         self.sugerencias = list(sugerencias)
@@ -36,23 +38,20 @@ class SugerenciaDialog(QDialog):
 
         horas = set_obj.duracion_horas()
         layout.addWidget(QLabel(
-            f"Propuesta para {set_obj.display_name()} — "
-            f"{horas} h desde las {set_obj.start_time}."
+            t("Propuesta para {nombre} — {horas} h desde las {inicio}.",
+              nombre=set_obj.display_name(), horas=horas,
+              inicio=set_obj.start_time)
         ))
 
         explicacion = QLabel(
-            "Los tramos salen de la hora a la que empiezas y de cuánto dura el "
-            "set. Dentro de cada uno se eligen los tracks que mejor encajan, "
-            "penalizando lo que ya sonó hace poco en esta misma sala.\n\n"
-            "Es un punto de partida: desmarca lo que no te convenza y "
-            "reordénalo después a mano."
+            t('Los tramos salen de la hora a la que empiezas y de cuánto dura el set. Dentro de cada uno se eligen los tracks que mejor encajan, penalizando lo que ya sonó hace poco en esta misma sala.\n\nEs un punto de partida: desmarca lo que no te convenza y reordénalo después a mano.')
         )
         explicacion.setWordWrap(True)
         layout.addWidget(explicacion)
 
         self.tabla = QTableWidget()
         self.tabla.setColumnCount(len(COLUMNAS))
-        self.tabla.setHorizontalHeaderLabels(COLUMNAS)
+        self.tabla.setHorizontalHeaderLabels([t(c) for c in COLUMNAS])
         self.tabla.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tabla.setSelectionBehavior(QTableWidget.SelectRows)
         self.tabla.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -62,11 +61,11 @@ class SugerenciaDialog(QDialog):
 
         barra = QHBoxLayout()
 
-        self.boton_marcar = QPushButton("☑ Marcar todo")
+        self.boton_marcar = QPushButton(t('☑ Marcar todo'))
         self.boton_marcar.clicked.connect(lambda: self._marcar_todo(True))
         barra.addWidget(self.boton_marcar)
 
-        self.boton_desmarcar = QPushButton("☐ Desmarcar todo")
+        self.boton_desmarcar = QPushButton(t('☐ Desmarcar todo'))
         self.boton_desmarcar.clicked.connect(lambda: self._marcar_todo(False))
         barra.addWidget(self.boton_desmarcar)
 
@@ -78,7 +77,7 @@ class SugerenciaDialog(QDialog):
         layout.addLayout(barra)
 
         botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        botones.button(QDialogButtonBox.Ok).setText("Usar esta tracklist")
+        botones.button(QDialogButtonBox.Ok).setText(t('Usar esta tracklist'))
         botones.accepted.connect(self.accept)
         botones.rejected.connect(self.reject)
         layout.addWidget(botones)
@@ -106,7 +105,9 @@ class SugerenciaDialog(QDialog):
             )
 
             item_motivos = QTableWidgetItem(", ".join(sugerencia.motivos))
-            item_motivos.setToolTip(f"Puntuación: {sugerencia.puntuacion}")
+            item_motivos.setToolTip(
+                t("Puntuación: {p}", p=sugerencia.puntuacion)
+            )
             self.tabla.setItem(fila, COL_MOTIVOS, item_motivos)
 
         self.tabla.blockSignals(False)
@@ -119,9 +120,10 @@ class SugerenciaDialog(QDialog):
             self.tabla.item(fila, COL_INCLUIR).setCheckState(estado)
 
     def _actualizar_resumen(self, *_):
-        self.etiqueta_resumen.setText(
-            f"{len(self.sugerencias_aceptadas())} de {len(self.sugerencias)} tracks"
-        )
+        self.etiqueta_resumen.setText(t(
+            "{n} de {total} tracks",
+            n=len(self.sugerencias_aceptadas()), total=len(self.sugerencias),
+        ))
 
     def sugerencias_aceptadas(self):
         aceptadas = []

@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
 )
 
+from core.i18n import t
+
 COL_APLICAR = 0
 COL_ARTISTA = 1
 COL_TEMA = 2
@@ -31,7 +33,7 @@ class PropuestaTagsDialog(QDialog):
     def __init__(self, propuestas, parent=None):
         super().__init__(parent)
 
-        self.setWindowTitle("Etiquetar por BPM")
+        self.setWindowTitle(t('Etiquetar por BPM'))
         self.resize(760, 560)
 
         self.propuestas = list(propuestas)
@@ -39,18 +41,14 @@ class PropuestaTagsDialog(QDialog):
         layout = QVBoxLayout(self)
 
         explicacion = QLabel(
-            "Estas etiquetas se deducen del BPM de cada track. La energía "
-            "suele acertar; el momento de la noche es más discutible, así que "
-            "en la zona intermedia no se propone nada.\n\n"
-            "Nada se aplica hasta que aceptes, y lo que ya tuvieras etiquetado "
-            "a mano no se toca."
+            t('Estas etiquetas se deducen del BPM de cada track. La energía suele acertar; el momento de la noche es más discutible, así que en la zona intermedia no se propone nada.\n\nNada se aplica hasta que aceptes, y lo que ya tuvieras etiquetado a mano no se toca.')
         )
         explicacion.setWordWrap(True)
         layout.addWidget(explicacion)
 
         self.tabla = QTableWidget()
         self.tabla.setColumnCount(len(COLUMNAS))
-        self.tabla.setHorizontalHeaderLabels(COLUMNAS)
+        self.tabla.setHorizontalHeaderLabels([t(c) for c in COLUMNAS])
         self.tabla.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tabla.setSelectionBehavior(QTableWidget.SelectRows)
         self.tabla.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -60,11 +58,11 @@ class PropuestaTagsDialog(QDialog):
 
         barra = QHBoxLayout()
 
-        self.boton_marcar = QPushButton("☑ Marcar todo")
+        self.boton_marcar = QPushButton(t('☑ Marcar todo'))
         self.boton_marcar.clicked.connect(lambda: self._marcar_todo(True))
         barra.addWidget(self.boton_marcar)
 
-        self.boton_desmarcar = QPushButton("☐ Desmarcar todo")
+        self.boton_desmarcar = QPushButton(t('☐ Desmarcar todo'))
         self.boton_desmarcar.clicked.connect(lambda: self._marcar_todo(False))
         barra.addWidget(self.boton_desmarcar)
 
@@ -78,7 +76,7 @@ class PropuestaTagsDialog(QDialog):
         self.botones = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel
         )
-        self.botones.button(QDialogButtonBox.Ok).setText("Aplicar")
+        self.botones.button(QDialogButtonBox.Ok).setText(t('Aplicar'))
         self.botones.accepted.connect(self.accept)
         self.botones.rejected.connect(self.reject)
         layout.addWidget(self.botones)
@@ -103,9 +101,7 @@ class PropuestaTagsDialog(QDialog):
             item_bpm = QTableWidgetItem(propuesta.descripcion_bpm())
             if propuesta.bpm_corregido:
                 item_bpm.setToolTip(
-                    "El análisis detectó la mitad del tempo real (un error "
-                    "habitual). Para etiquetar se usa el valor corregido; el "
-                    "BPM guardado del track no se modifica."
+                    t('El análisis detectó la mitad del tempo real (un error habitual). Para etiquetar se usa el valor corregido; el BPM guardado del track no se modifica.')
                 )
             self.tabla.setItem(fila, COL_BPM, item_bpm)
 
@@ -127,7 +123,9 @@ class PropuestaTagsDialog(QDialog):
     def _actualizar_resumen(self, *_):
         marcadas = len(self.propuestas_aceptadas())
         total = len(self.propuestas)
-        self.etiqueta_resumen.setText(f"{marcadas} de {total} seleccionadas")
+        self.etiqueta_resumen.setText(
+            t("{marcadas} de {total} seleccionadas", marcadas=marcadas, total=total)
+        )
 
     def propuestas_aceptadas(self):
         """Solo las filas que el usuario ha dejado marcadas."""

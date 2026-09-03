@@ -3,6 +3,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
+from core.i18n import t
+
 
 class _TarjetaEstadistica(QFrame):
     """
@@ -56,21 +58,21 @@ class InicioTab(QWidget):
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(20)
 
-        titulo = QLabel("Selektor")
+        titulo = QLabel(t('Selektor'))
         titulo.setStyleSheet("font-size: 22px; font-weight: bold;")
         layout.addWidget(titulo)
 
-        subtitulo = QLabel("Tu biblioteca musical, de un vistazo.")
+        subtitulo = QLabel(t('Tu biblioteca musical, de un vistazo.'))
         subtitulo.setStyleSheet("color: palette(mid);")
         layout.addWidget(subtitulo)
 
         fila_tarjetas = QHBoxLayout()
         fila_tarjetas.setSpacing(14)
 
-        self.tarjeta_total = _TarjetaEstadistica("Temas en la biblioteca")
-        self.tarjeta_pendientes_enriquecer = _TarjetaEstadistica("Pendientes de enriquecer")
-        self.tarjeta_pendientes_descargar = _TarjetaEstadistica("Pendientes de descargar")
-        self.tarjeta_favoritos = _TarjetaEstadistica("Favoritos")
+        self.tarjeta_total = _TarjetaEstadistica(t("Temas en la biblioteca"))
+        self.tarjeta_pendientes_enriquecer = _TarjetaEstadistica(t("Pendientes de enriquecer"))
+        self.tarjeta_pendientes_descargar = _TarjetaEstadistica(t("Pendientes de descargar"))
+        self.tarjeta_favoritos = _TarjetaEstadistica(t("Favoritos"))
 
         for tarjeta in (
             self.tarjeta_total, self.tarjeta_pendientes_enriquecer,
@@ -80,7 +82,7 @@ class InicioTab(QWidget):
 
         layout.addLayout(fila_tarjetas)
 
-        etiqueta_ultimos = QLabel("Últimos añadidos")
+        etiqueta_ultimos = QLabel(t('Últimos añadidos'))
         etiqueta_ultimos.setStyleSheet("font-size: 15px; font-weight: bold; margin-top: 8px;")
         layout.addWidget(etiqueta_ultimos)
 
@@ -88,7 +90,7 @@ class InicioTab(QWidget):
         self.contenedor_ultimos.setSpacing(2)
         layout.addLayout(self.contenedor_ultimos)
 
-        self.etiqueta_vacio = QLabel("Todavía no hay tracks en la biblioteca. Importa una playlist para empezar.")
+        self.etiqueta_vacio = QLabel(t('Todavía no hay tracks en la biblioteca. Importa una playlist para empezar.'))
         self.etiqueta_vacio.setStyleSheet("color: palette(mid);")
         layout.addWidget(self.etiqueta_vacio)
 
@@ -119,7 +121,7 @@ class InicioTab(QWidget):
         self.etiqueta_vacio.setVisible(not ultimos)
 
         for track in ultimos:
-            texto = track.display_name() or "(sin título)"
+            texto = track.display_name() or t("(sin título)")
             if track.album:
                 texto += f" — {track.album}"
             etiqueta = QLabel(f"•  {texto}")

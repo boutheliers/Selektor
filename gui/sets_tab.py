@@ -26,6 +26,8 @@ from models.venue import Venue
 from core.sugerencia import sugerir_tracklist
 from gui.sugerencia_dialog import SugerenciaDialog
 
+from core.i18n import t
+
 # Columnas de la lista de sets (izquierda)
 COL_SET_FECHA = 0
 COL_SET_NOMBRE = 1
@@ -55,7 +57,7 @@ class SeleccionarTracksDialog(QDialog):
     def __init__(self, tracks, parent=None):
         super().__init__(parent)
 
-        self.setWindowTitle("Añadir tracks al set")
+        self.setWindowTitle(t('Añadir tracks al set'))
         self.resize(600, 500)
 
         self.tracks = tracks
@@ -63,13 +65,13 @@ class SeleccionarTracksDialog(QDialog):
         layout = QVBoxLayout(self)
 
         self.campo_busqueda = QLineEdit()
-        self.campo_busqueda.setPlaceholderText("Buscar por artista o título...")
+        self.campo_busqueda.setPlaceholderText(t('Buscar por artista o título...'))
         self.campo_busqueda.textChanged.connect(self._filtrar)
         layout.addWidget(self.campo_busqueda)
 
         self.tabla = QTableWidget()
         self.tabla.setColumnCount(2)
-        self.tabla.setHorizontalHeaderLabels(["Artista", "Tema"])
+        self.tabla.setHorizontalHeaderLabels([t("Artista"), t("Tema")])
         self.tabla.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tabla.setSelectionBehavior(QTableWidget.SelectRows)
         self.tabla.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -189,12 +191,12 @@ class SetsTab(QWidget):
             return
 
         self._hay_cambios = True
-        self.etiqueta_guardado.setText("● Cambios sin guardar")
+        self.etiqueta_guardado.setText(t('● Cambios sin guardar'))
 
     def _marcar_guardado(self):
         self._hay_cambios = False
         self.etiqueta_guardado.setText(
-            f"✓ Guardado a las {datetime.now().strftime('%H:%M:%S')}"
+            t("✓ Guardado a las {hora}", hora=datetime.now().strftime('%H:%M:%S'))
         )
 
     # ------------------------------------------------------------------
@@ -208,13 +210,13 @@ class SetsTab(QWidget):
 
         barra = QHBoxLayout()
 
-        self.boton_nuevo = QPushButton("＋ Nuevo set")
-        self.boton_nuevo.setToolTip("Crea un set en blanco para empezar a planificarlo")
+        self.boton_nuevo = QPushButton(t('＋ Nuevo set'))
+        self.boton_nuevo.setToolTip(t('Crea un set en blanco para empezar a planificarlo'))
         self.boton_nuevo.clicked.connect(self.nuevo_set)
         barra.addWidget(self.boton_nuevo)
 
         self.boton_eliminar = QPushButton("🗑")
-        self.boton_eliminar.setToolTip("Elimina el set seleccionado y su tracklist")
+        self.boton_eliminar.setToolTip(t('Elimina el set seleccionado y su tracklist'))
         self.boton_eliminar.clicked.connect(self.eliminar_set_seleccionado)
         barra.addWidget(self.boton_eliminar)
 
@@ -222,7 +224,7 @@ class SetsTab(QWidget):
 
         self.tabla_sets = QTableWidget()
         self.tabla_sets.setColumnCount(len(COLUMNAS_SETS))
-        self.tabla_sets.setHorizontalHeaderLabels(COLUMNAS_SETS)
+        self.tabla_sets.setHorizontalHeaderLabels([t(c) for c in COLUMNAS_SETS])
         self.tabla_sets.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tabla_sets.setSelectionBehavior(QTableWidget.SelectRows)
         self.tabla_sets.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -248,15 +250,14 @@ class SetsTab(QWidget):
         self.etiqueta_titulo.setFont(fuente_titulo)
         cabecera.addWidget(self.etiqueta_titulo, stretch=1)
 
-        self.boton_modo = QPushButton("▶ Modo directo")
+        self.boton_modo = QPushButton(t('▶ Modo directo'))
         self.boton_modo.setToolTip(
-            "Cambia a la vista reducida y de letra grande, con solo lo que se "
-            "toca en cabina. El set es el mismo: no se pierde nada de lo planificado."
+            t('Cambia a la vista reducida y de letra grande, con solo lo que se toca en cabina. El set es el mismo: no se pierde nada de lo planificado.')
         )
         self.boton_modo.clicked.connect(self.alternar_modo_directo)
         cabecera.addWidget(self.boton_modo)
 
-        self.boton_guardar = QPushButton("💾 Guardar")
+        self.boton_guardar = QPushButton(t('💾 Guardar'))
         self.boton_guardar.setObjectName("botonPrincipal")
         self.boton_guardar.clicked.connect(self.guardar_ficha)
         cabecera.addWidget(self.boton_guardar)
@@ -290,72 +291,71 @@ class SetsTab(QWidget):
         formulario = QFormLayout(contenido)
 
         self.campo_nombre = QLineEdit()
-        self.campo_nombre.setPlaceholderText("Nitsa, cierre de temporada...")
-        formulario.addRow("Set:", self.campo_nombre)
+        self.campo_nombre.setPlaceholderText(t('Nitsa, cierre de temporada...'))
+        formulario.addRow(t('Set:'), self.campo_nombre)
 
         self.campo_lugar = QLineEdit()
-        self.campo_lugar.setPlaceholderText("Sala Apolo")
+        self.campo_lugar.setPlaceholderText(t('Sala Apolo'))
         self.campo_lugar.setToolTip(
-            "Si ya has pinchado aquí, aparecerá el histórico debajo. Da igual "
-            "cómo lo escribas: mayúsculas y acentos no crean una sala nueva."
+            t('Si ya has pinchado aquí, aparecerá el histórico debajo. Da igual cómo lo escribas: mayúsculas y acentos no crean una sala nueva.')
         )
         self.campo_lugar.editingFinished.connect(self._on_lugar_cambiado)
-        formulario.addRow("Lugar:", self.campo_lugar)
+        formulario.addRow(t('Lugar:'), self.campo_lugar)
 
         self.campo_ciudad = QLineEdit()
-        formulario.addRow("Ciudad:", self.campo_ciudad)
+        formulario.addRow(t('Ciudad:'), self.campo_ciudad)
 
         self.campo_fecha = QLineEdit()
-        self.campo_fecha.setPlaceholderText("2026-09-12")
-        formulario.addRow("Fecha:", self.campo_fecha)
+        self.campo_fecha.setPlaceholderText(t('2026-09-12'))
+        formulario.addRow(t('Fecha:'), self.campo_fecha)
 
         horas = QHBoxLayout()
         self.campo_inicio = QLineEdit()
-        self.campo_inicio.setPlaceholderText("02:00")
+        self.campo_inicio.setPlaceholderText(t('02:00'))
         horas.addWidget(self.campo_inicio)
         horas.addWidget(QLabel("→"))
         self.campo_fin = QLineEdit()
-        self.campo_fin.setPlaceholderText("06:00")
+        self.campo_fin.setPlaceholderText(t('06:00'))
         horas.addWidget(self.campo_fin)
         self.etiqueta_duracion = QLabel()
         horas.addWidget(self.etiqueta_duracion)
         horas.addStretch()
         self.campo_inicio.editingFinished.connect(self._actualizar_duracion)
         self.campo_fin.editingFinished.connect(self._actualizar_duracion)
-        formulario.addRow("Horario:", horas)
+        formulario.addRow(t('Horario:'), horas)
 
         self.campo_tipo_fiesta = QComboBox()
         self.campo_tipo_fiesta.setEditable(True)
         self.campo_tipo_fiesta.addItems(["", "semanal", "única", "festival", "privada"])
-        formulario.addRow("Tipo de fiesta:", self.campo_tipo_fiesta)
+        formulario.addRow(t('Tipo de fiesta:'), self.campo_tipo_fiesta)
 
         self.campo_promotor = QLineEdit()
-        formulario.addRow("Promotor:", self.campo_promotor)
+        formulario.addRow(t('Promotor:'), self.campo_promotor)
 
         self.campo_aforo_esperado = QSpinBox()
         self.campo_aforo_esperado.setRange(0, 200000)
         self.campo_aforo_esperado.setSpecialValueText("—")
-        formulario.addRow("Aforo esperado:", self.campo_aforo_esperado)
+        formulario.addRow(t('Aforo esperado:'), self.campo_aforo_esperado)
 
         self.campo_publico = QLineEdit()
-        self.campo_publico.setPlaceholderText("Habitual del club, gente joven...")
-        formulario.addRow("Público:", self.campo_publico)
+        self.campo_publico.setPlaceholderText(t('Habitual del club, gente joven...'))
+        formulario.addRow(t('Público:'), self.campo_publico)
 
         self.campo_dj_anterior = QLineEdit()
-        self.campo_dj_anterior.setPlaceholderText("Qué pincharon antes de ti")
-        formulario.addRow("Antes de ti:", self.campo_dj_anterior)
+        self.campo_dj_anterior.setPlaceholderText(t('Qué pincharon antes de ti'))
+        formulario.addRow(t('Antes de ti:'), self.campo_dj_anterior)
 
         self.campo_expectativas = QPlainTextEdit()
-        self.campo_expectativas.setPlaceholderText("Qué te ha pedido el promotor")
+        self.campo_expectativas.setPlaceholderText(t('Qué te ha pedido el promotor'))
         self.campo_expectativas.setFixedHeight(60)
-        formulario.addRow("Expectativas:", self.campo_expectativas)
+        formulario.addRow(t('Expectativas:'), self.campo_expectativas)
 
         self.campo_notas = QPlainTextEdit()
         self.campo_notas.setFixedHeight(80)
-        formulario.addRow("Notas:", self.campo_notas)
+        formulario.addRow(t('Notas:'), self.campo_notas)
 
         # --- Histórico del lugar ---
-        self.grupo_historico = QGroupBox("Sets anteriores en este lugar")
+        self.grupo_historico = QGroupBox(t('Sets anteriores en este lugar'))
         layout_historico = QVBoxLayout(self.grupo_historico)
 
         self.etiqueta_notas_lugar = QLabel()
@@ -365,7 +365,7 @@ class SetsTab(QWidget):
         self.tabla_historico = QTableWidget()
         self.tabla_historico.setColumnCount(4)
         self.tabla_historico.setHorizontalHeaderLabels(
-            ["Fecha", "Set", "Duración", "Aforo real"]
+            [t("Fecha"), t("Set"), t("Duración"), t("Aforo real")]
         )
         self.tabla_historico.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tabla_historico.setSelectionBehavior(QTableWidget.SelectRows)
@@ -400,7 +400,7 @@ class SetsTab(QWidget):
         self.etiqueta_directo_lugar.setFont(fuente_lugar)
         layout.addWidget(self.etiqueta_directo_lugar, 0, 0, 1, 2)
 
-        etiqueta_estado = QLabel("Estado")
+        etiqueta_estado = QLabel(t('Estado'))
         etiqueta_estado.setFont(fuente)
         layout.addWidget(etiqueta_estado, 1, 0)
 
@@ -409,16 +409,16 @@ class SetsTab(QWidget):
         self.campo_estado.setFont(fuente)
         layout.addWidget(self.campo_estado, 1, 1)
 
-        etiqueta_fin = QLabel("Hora de fin")
+        etiqueta_fin = QLabel(t('Hora de fin'))
         etiqueta_fin.setFont(fuente)
         layout.addWidget(etiqueta_fin, 2, 0)
 
         self.campo_fin_directo = QLineEdit()
         self.campo_fin_directo.setFont(fuente)
-        self.campo_fin_directo.setPlaceholderText("06:00")
+        self.campo_fin_directo.setPlaceholderText(t('06:00'))
         layout.addWidget(self.campo_fin_directo, 2, 1)
 
-        etiqueta_aforo = QLabel("Aforo real")
+        etiqueta_aforo = QLabel(t('Aforo real'))
         etiqueta_aforo.setFont(fuente)
         layout.addWidget(etiqueta_aforo, 3, 0)
 
@@ -428,7 +428,7 @@ class SetsTab(QWidget):
         self.campo_aforo_real.setFont(fuente)
         layout.addWidget(self.campo_aforo_real, 3, 1)
 
-        etiqueta_notas = QLabel("Notas rápidas")
+        etiqueta_notas = QLabel(t('Notas rápidas'))
         etiqueta_notas.setFont(fuente)
         layout.addWidget(etiqueta_notas, 4, 0)
 
@@ -442,49 +442,47 @@ class SetsTab(QWidget):
         return panel
 
     def _construir_tracklist(self):
-        grupo = QGroupBox("Tracklist")
+        grupo = QGroupBox(t('Tracklist'))
         layout = QVBoxLayout(grupo)
 
         self.tabla_tracklist = QTableWidget()
         self.tabla_tracklist.setColumnCount(len(COLUMNAS_TRACKLIST))
-        self.tabla_tracklist.setHorizontalHeaderLabels(COLUMNAS_TRACKLIST)
+        self.tabla_tracklist.setHorizontalHeaderLabels([t(c) for c in COLUMNAS_TRACKLIST])
         self.tabla_tracklist.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tabla_tracklist.setSelectionBehavior(QTableWidget.SelectRows)
         self.tabla_tracklist.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tabla_tracklist.setAlternatingRowColors(True)
         self.tabla_tracklist.setToolTip(
-            "Marca la casilla ✓ cuando un track suene de verdad. Es lo que "
-            "distingue lo que planificaste de lo que pinchaste."
+            t('Marca la casilla ✓ cuando un track suene de verdad. Es lo que distingue lo que planificaste de lo que pinchaste.')
         )
         self.tabla_tracklist.itemChanged.connect(self._on_track_marcado)
         layout.addWidget(self.tabla_tracklist)
 
         barra = QHBoxLayout()
 
-        self.boton_proponer = QPushButton("✨ Proponer tracklist")
+        self.boton_proponer = QPushButton(t('✨ Proponer tracklist'))
         self.boton_proponer.setObjectName("botonPrincipal")
         self.boton_proponer.setToolTip(
-            "Propone una tracklist a partir de la hora y la duración del set, "
-            "las etiquetas de tu biblioteca y lo que ya pinchaste en esta sala."
+            t('Propone una tracklist a partir de la hora y la duración del set, las etiquetas de tu biblioteca y lo que ya pinchaste en esta sala.')
         )
         self.boton_proponer.clicked.connect(self.proponer_tracklist)
         barra.addWidget(self.boton_proponer)
 
-        self.boton_anadir_tracks = QPushButton("＋ Añadir tracks")
+        self.boton_anadir_tracks = QPushButton(t('＋ Añadir tracks'))
         self.boton_anadir_tracks.clicked.connect(self.anadir_tracks)
         barra.addWidget(self.boton_anadir_tracks)
 
-        self.boton_quitar_track = QPushButton("－ Quitar")
+        self.boton_quitar_track = QPushButton(t('－ Quitar'))
         self.boton_quitar_track.clicked.connect(self.quitar_track_seleccionado)
         barra.addWidget(self.boton_quitar_track)
 
         self.boton_subir = QPushButton("▲")
-        self.boton_subir.setToolTip("Sube el track seleccionado en el orden")
+        self.boton_subir.setToolTip(t('Sube el track seleccionado en el orden'))
         self.boton_subir.clicked.connect(lambda: self._mover_track(-1))
         barra.addWidget(self.boton_subir)
 
         self.boton_bajar = QPushButton("▼")
-        self.boton_bajar.setToolTip("Baja el track seleccionado en el orden")
+        self.boton_bajar.setToolTip(t('Baja el track seleccionado en el orden'))
         self.boton_bajar.clicked.connect(lambda: self._mover_track(1))
         barra.addWidget(self.boton_bajar)
 
@@ -580,7 +578,7 @@ class SetsTab(QWidget):
             return True
 
         respuesta = QMessageBox.question(
-            self, "Cambios sin guardar",
+            self, t('Cambios sin guardar'),
             f"«{self.set_actual.display_name()}» tiene cambios sin guardar.",
             QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel,
             QMessageBox.Save,
@@ -621,12 +619,12 @@ class SetsTab(QWidget):
     def eliminar_set_seleccionado(self):
         if self.set_actual is None:
             QMessageBox.information(
-                self, "Nada seleccionado", "Selecciona un set de la lista primero."
+                self, t('Nada seleccionado'), t('Selecciona un set de la lista primero.')
             )
             return
 
         respuesta = QMessageBox.question(
-            self, "Eliminar set",
+            self, t('Eliminar set'),
             f"¿Eliminar «{self.set_actual.display_name()}» y su tracklist?\n\n"
             "Los tracks de tu biblioteca no se tocan.",
         )
@@ -770,7 +768,7 @@ class SetsTab(QWidget):
     def guardar_ficha(self):
         if self.set_actual is None:
             QMessageBox.information(
-                self, "Nada seleccionado", "Selecciona o crea un set primero."
+                self, t('Nada seleccionado'), t('Selecciona o crea un set primero.')
             )
             return
 
@@ -827,11 +825,11 @@ class SetsTab(QWidget):
 
         if self.en_modo_directo():
             self.vistas.setCurrentIndex(0)
-            self.boton_modo.setText("▶ Modo directo")
+            self.boton_modo.setText(t('▶ Modo directo'))
             return
 
         self.vistas.setCurrentIndex(1)
-        self.boton_modo.setText("✎ Volver a planificación")
+        self.boton_modo.setText(t('✎ Volver a planificación'))
 
         if self.set_actual is not None and self.set_actual.esta_planificado():
             self.campo_estado.setCurrentText(ESTADO_EN_CURSO)
@@ -939,7 +937,7 @@ class SetsTab(QWidget):
         pinchados = sum(1 for st in self.tracklist_actual if st.played)
 
         self.etiqueta_tracklist.setText(
-            "" if total == 0 else f"{pinchados} de {total} pinchados"
+            "" if total == 0 else t("{pinchados} de {total} pinchados", pinchados=pinchados, total=total)
         )
 
     def _on_track_marcado(self, item):
@@ -974,7 +972,7 @@ class SetsTab(QWidget):
 
         if self.set_actual is None:
             QMessageBox.information(
-                self, "Nada seleccionado", "Selecciona o crea un set primero."
+                self, t('Nada seleccionado'), t('Selecciona o crea un set primero.')
             )
             return
 
@@ -1002,16 +1000,14 @@ class SetsTab(QWidget):
 
         if self.set_actual is None:
             QMessageBox.information(
-                self, "Nada seleccionado", "Selecciona o crea un set primero."
+                self, t('Nada seleccionado'), t('Selecciona o crea un set primero.')
             )
             return
 
         if self.set_actual.duracion_minutos() is None:
             QMessageBox.information(
-                self, "Falta el horario",
-                "Pon la hora de inicio y la de fin del set y guárdalo.\n\n"
-                "Los tramos de la propuesta salen de ahí: sin saber cuándo "
-                "empiezas ni cuánto dura no hay nada que repartir.",
+                self, t('Falta el horario'),
+                t('Pon la hora de inicio y la de fin del set y guárdalo.\n\nLos tramos de la propuesta salen de ahí: sin saber cuándo empiezas ni cuánto dura no hay nada que repartir.'),
             )
             return
 
@@ -1028,8 +1024,8 @@ class SetsTab(QWidget):
 
         if not sugerencias:
             QMessageBox.information(
-                self, "Sin propuesta",
-                "No hay tracks en la biblioteca con los que construir el set.",
+                self, t('Sin propuesta'),
+                t('No hay tracks en la biblioteca con los que construir el set.'),
             )
             return
 
@@ -1065,7 +1061,7 @@ class SetsTab(QWidget):
             return True
 
         respuesta = QMessageBox.question(
-            self, "Ya hay tracklist",
+            self, t('Ya hay tracklist'),
             f"Este set ya tiene {len(actuales)} tracks.\n\n"
             "Sí — sustituir la lista por la propuesta.\n"
             "No — añadir la propuesta al final de lo que ya hay.",
@@ -1098,7 +1094,7 @@ class SetsTab(QWidget):
 
         if self.set_actual is None or track_id is None:
             QMessageBox.information(
-                self, "Nada seleccionado", "Selecciona un track de la tracklist."
+                self, t('Nada seleccionado'), t('Selecciona un track de la tracklist.')
             )
             return
 
@@ -1159,5 +1155,5 @@ class SetsTab(QWidget):
 
         if not hay_set:
             self.etiqueta_titulo.setText(
-                "Ningún set seleccionado — pulsa «＋ Nuevo set» para empezar"
+                t('Ningún set seleccionado — pulsa «＋ Nuevo set» para empezar')
             )

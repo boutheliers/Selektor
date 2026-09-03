@@ -1,4 +1,4 @@
-﻿import sys
+import sys
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLineEdit, QTableWidget, QTableWidgetItem, QLabel, QComboBox,
@@ -22,9 +22,17 @@ from core.paths import get_icon_path
 from core.tag_catalog import get_all_tags
 from gui.token_dialog import ask_discogs_token_gui
 from gui.autotag_dialog import PropuestaTagsDialog
+from gui.incidencia_dialog import IncidenciaDialog
+from gui.tutorial_overlay import TutorialOverlay
+from core.tutorial import (
+    pasos_de, esta_visto, reiniciar_tutorial,
+    RECORRIDO_INICIO, RECORRIDO_BIBLIOTECA, RECORRIDO_SETS,
+)
 from core.autotag import proponer_tags, aplicar_propuestas
 from core.spotify_auth import hacer_login_spotify, get_spotify_refresh_token
 from PySide6.QtWidgets import QMessageBox
+
+from core.i18n import t, idiomas_disponibles, get_idioma_guardado, set_idioma_guardado, activar_idioma
 
 COLUMNAS = [
     ("⬇", "_check"),
@@ -103,7 +111,7 @@ class MainWindow(QMainWindow):
         barra_superior = QHBoxLayout()
 
         self.campo_busqueda = QLineEdit()
-        self.campo_busqueda.setPlaceholderText("Buscar por artista o título...")
+        self.campo_busqueda.setPlaceholderText(t('Buscar por artista o título...'))
         self.campo_busqueda.textChanged.connect(self.aplicar_filtros)
         barra_superior.addWidget(self.campo_busqueda, stretch=3)
 
@@ -118,7 +126,7 @@ class MainWindow(QMainWindow):
         # (asi se pueden combinar, ej. "Warm Up" + "Hipnótico") ---
         barra_chips = QHBoxLayout()
 
-        etiqueta_tags = QLabel("Tags:")
+        etiqueta_tags = QLabel(t('Tags:'))
         barra_chips.addWidget(etiqueta_tags)
 
         self.chips_tags = {}
@@ -135,25 +143,23 @@ class MainWindow(QMainWindow):
         scroll_chips.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         barra_chips.addWidget(scroll_chips, stretch=1)
 
-        self.boton_limpiar_tags = QPushButton("Limpiar tags")
+        self.boton_limpiar_tags = QPushButton(t('Limpiar tags'))
         self.boton_limpiar_tags.clicked.connect(self._limpiar_chips_tags)
         barra_chips.addWidget(self.boton_limpiar_tags)
 
         # Marcar/desmarcar en bloque. Van aqui, junto a los filtros,
         # porque "marcar visibles" trabaja precisamente sobre lo que
         # los filtros han dejado en pantalla.
-        self.boton_marcar_visibles = QPushButton("☑ Marcar visibles")
+        self.boton_marcar_visibles = QPushButton(t('☑ Marcar visibles'))
         self.boton_marcar_visibles.setToolTip(
-            "Marca para descargar todos los tracks descargables que hay ahora en la tabla "
-            "(respeta la búsqueda y los filtros activos)."
+            t('Marca para descargar todos los tracks descargables que hay ahora en la tabla (respeta la búsqueda y los filtros activos).')
         )
         self.boton_marcar_visibles.clicked.connect(self._marcar_visibles)
         barra_chips.addWidget(self.boton_marcar_visibles)
 
-        self.boton_desmarcar_todo = QPushButton("☐ Desmarcar todo")
+        self.boton_desmarcar_todo = QPushButton(t('☐ Desmarcar todo'))
         self.boton_desmarcar_todo.setToolTip(
-            "Quita todas las marcas, incluidas las de tracks que ahora mismo no se ven "
-            "por culpa de un filtro."
+            t('Quita todas las marcas, incluidas las de tracks que ahora mismo no se ven por culpa de un filtro.')
         )
         self.boton_desmarcar_todo.clicked.connect(self._desmarcar_todo)
         barra_chips.addWidget(self.boton_desmarcar_todo)
@@ -163,15 +169,15 @@ class MainWindow(QMainWindow):
         # --- Barra de acciones ---
         barra_acciones = QHBoxLayout()
 
-        self.boton_importar_youtube = QPushButton("📺 Importar YouTube")
+        self.boton_importar_youtube = QPushButton(t('📺 Importar YouTube'))
         self.boton_importar_youtube.clicked.connect(self.accion_importar_youtube)
         barra_acciones.addWidget(self.boton_importar_youtube)
 
-        self.boton_importar_spotify = QPushButton("🎧 Importar Spotify")
+        self.boton_importar_spotify = QPushButton(t('🎧 Importar Spotify'))
         self.boton_importar_spotify.clicked.connect(self.accion_importar_spotify)
         barra_acciones.addWidget(self.boton_importar_spotify)
 
-        self.boton_importar_manual = QPushButton("📋 Pegar lista manual")
+        self.boton_importar_manual = QPushButton(t('📋 Pegar lista manual'))
         self.boton_importar_manual.clicked.connect(self.accion_importar_manual)
         barra_acciones.addWidget(self.boton_importar_manual)
 
@@ -181,40 +187,37 @@ class MainWindow(QMainWindow):
         separador_acciones.setFrameShadow(QFrame.Sunken)
         barra_acciones.addWidget(separador_acciones)
 
-        self.boton_actualizar_biblioteca = QPushButton("🔄 Actualizar biblioteca")
+        self.boton_actualizar_biblioteca = QPushButton(t('🔄 Actualizar biblioteca'))
         self.boton_actualizar_biblioteca.setObjectName("botonPrincipal")
         self.boton_actualizar_biblioteca.setToolTip(
-            "Enriquece con Discogs y MusicBrainz todo lo que falte, en un solo paso "
-            "(y opcionalmente descarga el audio pendiente al terminar)."
+            t('Enriquece con Discogs y MusicBrainz todo lo que falte, en un solo paso (y opcionalmente descarga el audio pendiente al terminar).')
         )
         self.boton_actualizar_biblioteca.clicked.connect(self.accion_actualizar_biblioteca)
         barra_acciones.addWidget(self.boton_actualizar_biblioteca)
 
-        self.boton_discogs = QPushButton("🗂️ Enriquecer (solo Discogs)")
+        self.boton_discogs = QPushButton(t('🗂️ Enriquecer (solo Discogs)'))
         self.boton_discogs.clicked.connect(self.accion_enriquecer_discogs)
         barra_acciones.addWidget(self.boton_discogs)
 
-        self.boton_musicbrainz = QPushButton("🌐 Enriquecer (solo MusicBrainz)")
+        self.boton_musicbrainz = QPushButton(t('🌐 Enriquecer (solo MusicBrainz)'))
         self.boton_musicbrainz.clicked.connect(self.accion_enriquecer_musicbrainz)
         barra_acciones.addWidget(self.boton_musicbrainz)
 
-        self.boton_descargar = QPushButton("⬇️ Descargar pendientes")
+        self.boton_descargar = QPushButton(t('⬇️ Descargar pendientes'))
         self.boton_descargar.setToolTip(
-            "Descarga el audio. Si has marcado tracks con la casilla ⬇ de la tabla, "
-            "baja solo esos; si no has marcado ninguno, baja todos los pendientes."
+            t('Descarga el audio. Si has marcado tracks con la casilla ⬇ de la tabla, baja solo esos; si no has marcado ninguno, baja todos los pendientes.')
         )
         self.boton_descargar.clicked.connect(self.accion_descargar)
         barra_acciones.addWidget(self.boton_descargar)
 
-        self.boton_etiquetar_bpm = QPushButton("🏷️ Etiquetar por BPM")
+        self.boton_etiquetar_bpm = QPushButton(t('🏷️ Etiquetar por BPM'))
         self.boton_etiquetar_bpm.setToolTip(
-            "Propone etiquetas de energía y momento a partir del BPM de cada track. "
-            "Se revisan antes de aplicarse, y no se toca lo que ya esté etiquetado."
+            t('Propone etiquetas de energía y momento a partir del BPM de cada track. Se revisan antes de aplicarse, y no se toca lo que ya esté etiquetado.')
         )
         self.boton_etiquetar_bpm.clicked.connect(self.accion_etiquetar_por_bpm)
         barra_acciones.addWidget(self.boton_etiquetar_bpm)
 
-        self.boton_exportar_excel = QPushButton("📊 Exportar a Excel")
+        self.boton_exportar_excel = QPushButton(t('📊 Exportar a Excel'))
         self.boton_exportar_excel.clicked.connect(self.accion_exportar_excel)
         barra_acciones.addWidget(self.boton_exportar_excel)
 
@@ -249,21 +252,21 @@ class MainWindow(QMainWindow):
 
         self.tabla = QTableWidget()
         self.tabla.setColumnCount(len(COLUMNAS))
-        self.tabla.setHorizontalHeaderLabels([c[0] for c in COLUMNAS])
+        self.tabla.setHorizontalHeaderLabels([t(c[0]) for c in COLUMNAS])
         self.tabla.setSortingEnabled(True)
         self.tabla.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tabla.setSelectionBehavior(QTableWidget.SelectRows)
         self.tabla.setAlternatingRowColors(True)
         self.tabla.verticalHeader().setDefaultSectionSize(26)
         self.tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
-        self.tabla.setToolTip("Doble clic en un track para ver y editar su ficha (valoración, favorito, tags y notas)")
+        self.tabla.setToolTip(t('Doble clic en un track para ver y editar su ficha (valoración, favorito, tags y notas)'))
         self.tabla.cellDoubleClicked.connect(self.abrir_ficha_track)
         self.tabla.itemChanged.connect(self._on_item_cambiado)
         splitter.addWidget(self.tabla)
 
         self.panel_log = QPlainTextEdit()
         self.panel_log.setReadOnly(True)
-        self.panel_log.setPlaceholderText("Aquí aparecerá el progreso de las acciones...")
+        self.panel_log.setPlaceholderText(t('Aquí aparecerá el progreso de las acciones...'))
         splitter.addWidget(self.panel_log)
 
         splitter.setStretchFactor(0, 4)
@@ -279,21 +282,136 @@ class MainWindow(QMainWindow):
         pestañas = QTabWidget()
 
         self.inicio_tab = InicioTab()
-        pestañas.addTab(self.inicio_tab, "🏠 Inicio")
+        pestañas.addTab(self.inicio_tab, t('🏠 Inicio'))
 
-        pestañas.addTab(central, "Biblioteca")
+        pestañas.addTab(central, t('Biblioteca'))
 
         self.sets_tab = SetsTab(self.repository)
-        pestañas.addTab(self.sets_tab, "🎛 Sets")
+        pestañas.addTab(self.sets_tab, t('🎛 Sets'))
 
         self.wishlist_tab = WishlistTab(self.repository)
-        pestañas.addTab(self.wishlist_tab, "Wishlist")
+        pestañas.addTab(self.wishlist_tab, t('Wishlist'))
 
         self.setCentralWidget(pestañas)
+
+        # Qué recorrido del tutorial corresponde a cada pestaña. El
+        # índice es el orden en el que se añadieron arriba.
+        self.pestañas = pestañas
+        self.recorridos_por_pestaña = {
+            0: RECORRIDO_INICIO,
+            1: RECORRIDO_BIBLIOTECA,
+            2: RECORRIDO_SETS,
+        }
+        self.tutorial_actual = None
+        pestañas.currentChanged.connect(self._quizas_mostrar_tutorial)
+
+        self._construir_menu()
 
         self.worker_actual = None
 
         self.cargar_datos()
+
+    def _construir_menu(self):
+        """
+        Barra de menú. De momento solo Ayuda: el buzón necesita estar
+        siempre a mano —también cuando lo que falla es la pestaña en la
+        que estás— y una barra de acciones ya bastante llena no es el
+        sitio.
+        """
+
+        menu_ayuda = self.menuBar().addMenu("Ayuda")
+
+        accion_incidencia = menu_ayuda.addAction(t('✉ Reportar incidencia o sugerencia'))
+        accion_incidencia.triggered.connect(self.accion_reportar_incidencia)
+
+        accion_tutorial = menu_ayuda.addAction(t("🎓 Ver el tutorial otra vez"))
+        accion_tutorial.triggered.connect(self.accion_repetir_tutorial)
+
+        menu_ajustes = self.menuBar().addMenu(t("Ajustes"))
+        accion_idioma = menu_ajustes.addAction(t("🌍 Idioma"))
+        accion_idioma.triggered.connect(self.accion_cambiar_idioma)
+
+    def _quizas_mostrar_tutorial(self, indice=None):
+        """
+        Arranca el recorrido de una pestaña la primera vez que se entra
+        en ella. Cada pestaña explica lo suyo cuando hace falta, en vez
+        de soltar veinte pasos seguidos al primer arranque.
+        """
+
+        if self.tutorial_actual is not None:
+            return
+
+        if indice is None:
+            indice = self.pestañas.currentIndex()
+
+        recorrido = self.recorridos_por_pestaña.get(indice)
+
+        if recorrido is None or esta_visto(recorrido):
+            return
+
+        self.mostrar_tutorial(recorrido)
+
+    def mostrar_tutorial(self, recorrido):
+        """Lanza un recorrido, se haya visto ya o no."""
+
+        if self.tutorial_actual is not None:
+            return
+
+        self.tutorial_actual = TutorialOverlay(
+            self, recorrido, pasos_de(recorrido),
+            al_terminar=self._al_terminar_tutorial,
+        )
+        self.tutorial_actual.show()
+        self.tutorial_actual.setFocus()
+
+    def _al_terminar_tutorial(self, recorrido):
+        self.tutorial_actual = None
+
+    def accion_repetir_tutorial(self):
+        """
+        Olvida lo visto y vuelve a empezar por la pestaña en la que
+        estás. El resto se irán mostrando al entrar en ellas, igual que
+        la primera vez.
+        """
+
+        reiniciar_tutorial()
+        self._quizas_mostrar_tutorial()
+
+    def accion_cambiar_idioma(self):
+        """
+        Elige el idioma de la interfaz. El cambio se aplica al reabrir la
+        app, no al vuelo: retraducir en caliente obligaria a que cada
+        pantalla supiera repintar sus textos, y la que se olvidara se
+        quedaria en el idioma anterior sin que nadie se enterase.
+        """
+
+        idiomas = idiomas_disponibles()
+        codigos = list(idiomas)
+        nombres = [idiomas[c] for c in codigos]
+        actual = get_idioma_guardado()
+
+        nombre, aceptado = QInputDialog.getItem(
+            self, t("Idioma"), t("Idioma de la interfaz:"),
+            nombres, codigos.index(actual), False,
+        )
+
+        if not aceptado:
+            return
+
+        elegido = codigos[nombres.index(nombre)]
+
+        if elegido == actual:
+            return
+
+        set_idioma_guardado(elegido)
+
+        QMessageBox.information(
+            self, t("Idioma"),
+            t("El idioma se aplicará la próxima vez que abras Selektor."),
+        )
+
+    def accion_reportar_incidencia(self):
+        IncidenciaDialog(parent=self).exec()
 
     # ------------------------------------------------------------------
     # Infraestructura comun para lanzar acciones en segundo plano
@@ -312,7 +430,7 @@ class MainWindow(QMainWindow):
         """
 
         if self.worker_actual is not None:
-            QMessageBox.warning(self, "Ocupado", "Ya hay una acción en curso. Espera a que termine.")
+            QMessageBox.warning(self, t('Ocupado'), t('Ya hay una acción en curso. Espera a que termine.'))
             return
 
         self.panel_log.clear()
@@ -344,7 +462,9 @@ class MainWindow(QMainWindow):
     def _actualizar_progreso(self, actual, total, etiqueta):
         self.barra_progreso.setMaximum(max(total, 1))
         self.barra_progreso.setValue(actual)
-        self.etiqueta_progreso.setText(f"{etiqueta} ({actual}/{total})")
+        self.etiqueta_progreso.setText(
+            t("{etiqueta} ({actual}/{total})", etiqueta=etiqueta, actual=actual, total=total)
+        )
 
     def _guardar_resultado_worker(self, exito, mensaje, resultado):
         self._resultado_worker = (exito, mensaje, resultado)
@@ -361,7 +481,7 @@ class MainWindow(QMainWindow):
         self.worker_actual = None
 
         if not exito:
-            QMessageBox.critical(self, "Error", mensaje)
+            QMessageBox.critical(self, t('Error'), mensaje)
         elif isinstance(resultado, dict):
             QMessageBox.information(self, resultado.get("tipo", "Completado"), self._formatear_resumen(resultado))
 
@@ -387,12 +507,12 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def accion_importar_youtube(self):
-        url, ok = QInputDialog.getText(self, "Importar YouTube", "URL de la playlist:")
+        url, ok = QInputDialog.getText(self, t('Importar YouTube'), t('URL de la playlist:'))
         if ok and url.strip():
             self._lanzar_worker(acciones.importar_playlist_youtube, url.strip())
 
     def accion_importar_spotify(self):
-        url, ok = QInputDialog.getText(self, "Importar Spotify", "URL o ID de la playlist:")
+        url, ok = QInputDialog.getText(self, t('Importar Spotify'), t('URL o ID de la playlist:'))
         if not (ok and url.strip()):
             return
 
@@ -400,15 +520,13 @@ class MainWindow(QMainWindow):
         if not refresh_token:
             QMessageBox.information(
                 self,
-                "Conectar con Spotify",
-                "Se va a abrir tu navegador para iniciar sesion en Spotify "
-                "y autorizar a Selektor a leer tus playlists.\n\n"
-                "Solo hace falta la primera vez.",
+                t('Conectar con Spotify'),
+                t('Se va a abrir tu navegador para iniciar sesion en Spotify y autorizar a Selektor a leer tus playlists.\n\nSolo hace falta la primera vez.'),
             )
             try:
                 refresh_token = hacer_login_spotify()
             except Exception as e:
-                QMessageBox.critical(self, "Error de login", str(e))
+                QMessageBox.critical(self, t('Error de login'), str(e))
                 return
             if not refresh_token:
                 return
@@ -417,8 +535,8 @@ class MainWindow(QMainWindow):
 
     def accion_importar_manual(self):
         texto, ok = QInputDialog.getMultiLineText(
-            self, "Pegar lista manual",
-            "Una línea por track, formato 'Artista - Título':"
+            self, t('Pegar lista manual'),
+            t("Una línea por track, formato 'Artista - Título':")
         )
         if ok and texto.strip():
             self._lanzar_worker(acciones.importar_manual, texto)
@@ -446,7 +564,7 @@ class MainWindow(QMainWindow):
                 "Esto puede tardar bastante (descarga y analiza audio real, uno a uno). ¿Continuar?"
             )
 
-        respuesta = QMessageBox.question(self, "Descargar pendientes", pregunta)
+        respuesta = QMessageBox.question(self, t('Descargar pendientes'), pregunta)
         if respuesta == QMessageBox.Yes:
             self._lanzar_worker(acciones.descargar_pendientes, ids=ids, con_progreso=True)
 
@@ -467,11 +585,8 @@ class MainWindow(QMainWindow):
 
         if not propuestas:
             QMessageBox.information(
-                self, "Etiquetar por BPM",
-                "No hay nada que proponer.\n\n"
-                "O tus tracks no tienen BPM todavía (se rellena al descargar "
-                "el audio), o ya tienen decididas las etiquetas de energía y "
-                "momento.",
+                self, t('Etiquetar por BPM'),
+                t('No hay nada que proponer.\n\nO tus tracks no tienen BPM todavía (se rellena al descargar el audio), o ya tienen decididas las etiquetas de energía y momento.'),
             )
             return
 
@@ -486,8 +601,8 @@ class MainWindow(QMainWindow):
         self.cargar_datos()
 
         QMessageBox.information(
-            self, "Etiquetar por BPM",
-            f"Etiquetados {tocados} tracks.",
+            self, t('Etiquetar por BPM'),
+            t("Etiquetados {n} tracks.", n=tocados),
         )
 
     def accion_actualizar_biblioteca(self):
@@ -517,7 +632,7 @@ class MainWindow(QMainWindow):
             )
 
         respuesta = QMessageBox.question(
-            self, "Actualizar biblioteca",
+            self, t('Actualizar biblioteca'),
             "Se va a enriquecer con Discogs y MusicBrainz todo lo que falte.\n\n"
             + texto_descarga,
         )
@@ -697,10 +812,10 @@ class MainWindow(QMainWindow):
             item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable)
             marcado = track.id in self.ids_seleccionados
             item.setCheckState(Qt.Checked if marcado else Qt.Unchecked)
-            item.setToolTip("Marca este track para descargar solo lo seleccionado")
+            item.setToolTip(t('Marca este track para descargar solo lo seleccionado'))
         else:
             item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-            item.setToolTip("Ya descargado o sin URL de origen: no hay nada que descargar")
+            item.setToolTip(t('Ya descargado o sin URL de origen: no hay nada que descargar'))
 
         return item
 
@@ -808,6 +923,10 @@ class MainWindow(QMainWindow):
 
 
 def lanzar_app():
+    # Antes de construir ningún widget: los textos se leen al
+    # crearlos, así que después ya sería tarde.
+    activar_idioma()
+
     repo = TrackRepository()
     repo.initialize()
     repo.save_tags(get_all_tags())
