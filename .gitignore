@@ -40,3 +40,6 @@ dist/
 
 # === Limpieza (2026-08-28) ===
 _papelera/
+
+# Copias locales de los reportes del buzon
+reportes/
